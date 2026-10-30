@@ -166,7 +166,7 @@ def download(repo_id, log, progress, token=None):
 
 def validate_local(path):
     """Check that a local folder looks like a transformers model."""
-    p = Path(path.strip().strip('"')).expanduser()
+    p = Path(path.strip().strip('"')).expanduser().resolve()
     if not p.is_dir():
         raise ValueError(f"Folder not found: {p}")
     if not (p / "config.json").exists():
