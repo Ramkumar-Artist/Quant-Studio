@@ -13,7 +13,7 @@ protobuf
 optimum-quanto>=0.2.4
 
 # --- Hugging Face Hub (model search + download) --------------------------
-huggingface_hub>=0.24
+huggingface_hub[hf_xet]>=0.24
 
 # --- Web application -----------------------------------------------------
 fastapi>=0.110
