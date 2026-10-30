@@ -1,0 +1,21 @@
+# --- Core deep-learning stack -------------------------------------------
+# For NVIDIA GPU support install the CUDA build of torch first, e.g.:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu126
+# (start.bat / start.sh do this automatically when an NVIDIA GPU is found)
+torch>=2.2
+transformers>=4.44,<5
+accelerate>=0.30
+safetensors>=0.4
+sentencepiece
+protobuf
+
+# --- Quantisation engine (INT8 / INT4, works on CPU and GPU) -------------
+optimum-quanto>=0.2.4
+
+# --- Hugging Face Hub (model search + download) --------------------------
+huggingface_hub>=0.24
+
+# --- Web application -----------------------------------------------------
+fastapi>=0.110
+uvicorn>=0.29
+psutil>=5.9

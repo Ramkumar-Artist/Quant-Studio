@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Downloaded and quantized models (large files - never commit)
+models/
+outputs/
+*.safetensors
+*.bin
+*.gguf
+
+# App runtime data
+data/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
