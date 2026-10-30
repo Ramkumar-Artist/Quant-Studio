@@ -121,7 +121,7 @@ const Activity = (() => {
   }
 
   function setText(sel, text) {
-    grids.forEach((g) => { const el = g.panel.querySelector(sel); if (el) el.textContent = text; });
+    grids.forEach((g) => { const el = g.panel.querySelector(sel); if (el) { el.textContent = text; el.title = text; } });
   }
 
   function startTimer() {
