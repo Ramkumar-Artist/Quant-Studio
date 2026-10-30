@@ -5,3 +5,4 @@
 *.png binary
 *.ico binary
 *.icns binary
+runtime.lock text eol=lf
