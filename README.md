@@ -27,7 +27,7 @@ It runs on **CPU only**, an **NVIDIA GPU** (CUDA), an **AMD GPU** (ROCm, Linux) 
 | **Offline** | After the one-time install, no downloads happen. With no internet the app switches to offline mode, and local and already-downloaded models keep working. |
 | **Live job view** | Stage pipeline (Resolve, Download, Load, Quantize, Save, Verify), progress bar and log console. |
 | **Result report** | Parameter count, FP32 size, size on disk before and after, reduction factor, time taken, and the answer and speed for a test prompt. |
-| **Chat Test** | Streaming chat with any quantized model, or with the original model for comparison. You can set the system prompt, temperature, top-p, maximum tokens and repetition penalty. Each reply shows tokens/sec and time to first token. A Stop button ends a reply early. |
+| **Chat Test** | A ChatGPT-style chat with any quantized model, or with the original model for comparison. **Layout:** a chat history column with New chat and search (chats are saved in `data/chats/`), a start screen with suggestion cards, and a centered thread. **Replies** stream in, with Copy and Regenerate buttons under each one and code blocks with a Copy button. **Composer:** a rounded box with a model picker, a **Settings** popover (system prompt, temperature, top-p, max tokens, repetition penalty) and a send/stop button. Each reply shows the model, tokens/sec and time to first token. |
 | **Models page** | Lists every quantized model, with buttons to open it in chat or delete it. |
 | **Settings** | A Hugging Face token for gated models (Llama, Gemma and similar), plus system information. |
 

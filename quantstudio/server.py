@@ -553,6 +553,67 @@ def chat_stop():
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- chat history (data/chats/*.json)
+CHATS_DIR = ROOT / "data" / "chats"
+
+
+def _chat_path(chat_id):
+    if not re.fullmatch(r"[a-z0-9]{6,32}", chat_id):
+        raise HTTPException(400, "Bad chat id")
+    return CHATS_DIR / f"{chat_id}.json"
+
+
+class ChatDoc(BaseModel):
+    title: str = "New chat"
+    model: str = ""
+    messages: list = []
+
+
+@app.get("/api/chats")
+def list_chats(q: str = ""):
+    CHATS_DIR.mkdir(parents=True, exist_ok=True)
+    out = []
+    for f in sorted(CHATS_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if q and q.lower() not in (d.get("title", "") + " " + " ".join(
+                m.get("content", "") for m in d.get("messages", []))).lower():
+            continue
+        out.append({"id": f.stem, "title": d.get("title"), "model": d.get("model"),
+                    "updated": d.get("updated"), "count": len(d.get("messages", []))})
+    return {"chats": out[:200]}
+
+
+@app.get("/api/chats/{chat_id}")
+def get_chat(chat_id: str):
+    p = _chat_path(chat_id)
+    if not p.exists():
+        raise HTTPException(404, "Chat not found")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+@app.put("/api/chats/{chat_id}")
+def save_chat(chat_id: str, body: ChatDoc):
+    p = _chat_path(chat_id)
+    CHATS_DIR.mkdir(parents=True, exist_ok=True)
+    old = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    doc = {"id": chat_id, "title": body.title[:120] or "New chat", "model": body.model,
+           "created": old.get("created") or datetime.now().isoformat(timespec="seconds"),
+           "updated": datetime.now().isoformat(timespec="seconds"), "messages": body.messages}
+    p.write_text(json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "id": chat_id}
+
+
+@app.delete("/api/chats/{chat_id}")
+def delete_chat(chat_id: str):
+    p = _chat_path(chat_id)
+    if p.exists():
+        p.unlink()
+    return {"ok": True}
+
+
 @app.post("/api/chat/stream")
 def chat_stream(body: ChatIn):
     if not engine.status()["loaded"]:

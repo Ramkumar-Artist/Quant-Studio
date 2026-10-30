@@ -192,7 +192,7 @@ async function showDocs() {
   const { markdown } = await api("/api/docs");
   // links and images point into the repository - keep only their text
   const text = markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-  modal("Documentation", `<div class="bubble">${renderMarkdown(text)}</div>`);
+  modal("Documentation", `<div class="cg-abody">${renderMarkdown(text)}</div>`);
   $(".modal").classList.add("wide");
 }
 
