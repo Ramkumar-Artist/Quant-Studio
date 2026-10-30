@@ -42,7 +42,7 @@ def list_models(sort="downloads", search=None, limit=50):
 
     models = api.list_models(
         pipeline_tag="text-generation",
-        library="transformers",
+        filter="transformers",
         sort=SORTS.get(sort, "downloads"),
         search=search or None,
         limit=limit + 20,   # head-room for the repos filtered out below
