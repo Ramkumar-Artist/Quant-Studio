@@ -45,11 +45,14 @@ def list_models(sort="downloads", search=None, limit=50):
         library="transformers",
         sort=SORTS.get(sort, "downloads"),
         search=search or None,
-        limit=limit,
+        limit=limit + 20,   # head-room for the repos filtered out below
         expand=["downloads", "likes", "createdAt", "safetensors", "gated"],
     )
     out = []
     for m in models:
+        # Pre-quantised repos can't be re-quantised with transformers
+        if any(t in m.id.lower() for t in ("gguf", "-awq", "gptq", "-bnb-", "-mlx", "exl2")):
+            continue
         params = m.safetensors.total if m.safetensors else None
         out.append({
             "id": m.id,
@@ -59,6 +62,7 @@ def list_models(sort="downloads", search=None, limit=50):
             "params": params,
             "gated": bool(m.gated),
         })
+    out = out[:limit]
     _catalog_cache[key] = (time.time(), out)
     return out
 

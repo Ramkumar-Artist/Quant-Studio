@@ -1,1 +1,263 @@
-<h1>placeholder</h1>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quant Studio</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2316a34a'/><path d='M8 22V10h4v12zm6 0V14h4v8zm6 0v-5h4v5z' fill='white'/></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="shell">
+  <!-- ============================== SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7"/><path d="M8 22V10h4v12zm6 0V14h4v8zm6 0v-5h4v5z"/></svg>
+      </span>
+      <span class="brand-name">QUANT<b>STUDIO</b></span>
+    </div>
+    <nav>
+      <a href="#/dashboard" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z"/></svg>Dashboard</a>
+      <a href="#/quantize" data-page="quantize"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>New Job</a>
+      <a href="#/chat" data-page="chat"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H7l-3 3zm2 2v8.2L6.2 14H18V6z"/></svg>Chat Test</a>
+      <a href="#/models" data-page="models"><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zm0 2.3L18.6 8 12 11.7 5.4 8zM5 9.7l6 3.4v6.6l-6-3.3zm8 10v-6.6l6-3.4v6.7z"/></svg>Models</a>
+      <a href="#/settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Settings</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div id="side-job" class="side-job hidden">
+        <div class="side-job-title">Running job</div>
+        <div class="bar"><i id="side-job-bar"></i></div>
+        <div id="side-job-msg" class="muted small"></div>
+      </div>
+      <div class="muted small" id="side-device">-</div>
+    </div>
+  </aside>
+
+  <!-- ============================== MAIN -->
+  <main>
+    <!-- ---------- DASHBOARD -->
+    <section class="page" id="page-dashboard">
+      <header class="topbar">
+        <h1>Dashboard</h1>
+        <div class="actions"><a class="btn btn-green" href="#/quantize">+ New Quantization Job</a></div>
+      </header>
+      <div class="content">
+        <div class="grid cards-4" id="sys-cards"></div>
+        <div class="panel">
+          <div class="panel-title">Precision formats</div>
+          <div id="dash-precision"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Recent quantized models <a class="link" href="#/models">View all</a></div>
+          <div id="dash-outputs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- NEW JOB -->
+    <section class="page" id="page-quantize">
+      <header class="topbar">
+        <h1><span class="muted">&lsaquo;</span> New Quantization Job</h1>
+        <div class="actions">
+          <button class="btn" id="btn-reset">Reset</button>
+          <button class="btn btn-green" id="btn-start">Start Quantization</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="grid job-grid">
+          <!-- MODEL -->
+          <div class="panel">
+            <div class="panel-title">Model</div>
+            <label>Model Source</label>
+            <div class="seg" id="src-seg">
+              <button data-src="list" class="on">HF List</button>
+              <button data-src="url">HF URL</button>
+              <button data-src="local">Local Path</button>
+            </div>
+
+            <div class="src-pane" data-pane="list">
+              <label>Browse Hugging Face</label>
+              <div class="seg seg-sm" id="sort-seg">
+                <button data-sort="downloads" class="on">Most Downloaded</button>
+                <button data-sort="trending">Trending</button>
+                <button data-sort="newest">Newest</button>
+              </div>
+              <div class="row">
+                <input id="hub-search" placeholder="Search e.g. qwen, llama, phi, gemma ...">
+                <select id="hub-size" class="size-filter" title="Filter by parameter count">
+                  <option value="0">Any size</option>
+                  <option value="1100000000">&le; 1B</option>
+                  <option value="4500000000">&le; 4B</option>
+                  <option value="9000000000">&le; 8B</option>
+                  <option value="15000000000">&le; 14B</option>
+                </select>
+              </div>
+              <select id="hub-select" size="7"></select>
+              <div class="muted small" id="hub-status">Loading models...</div>
+            </div>
+
+            <div class="src-pane hidden" data-pane="url">
+              <label>Hugging Face URL or repo id</label>
+              <div class="row">
+                <input id="hf-url" placeholder="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct">
+                <button class="btn" id="btn-check-url">Check</button>
+              </div>
+              <div class="muted small">Downloaded to <code>models/</code> before quantizing.</div>
+            </div>
+
+            <div class="src-pane hidden" data-pane="local">
+              <label>Local model folder</label>
+              <div class="row">
+                <input id="local-path" placeholder="D:\models\Qwen2.5-0.5B-Instruct">
+                <button class="btn" id="btn-check-local">Check</button>
+              </div>
+              <label>Already downloaded</label>
+              <select id="local-select"><option value="">- pick a downloaded model -</option></select>
+            </div>
+
+            <div class="model-info" id="model-info"></div>
+          </div>
+
+          <!-- QUANTIZATION -->
+          <div class="panel">
+            <div class="panel-title">Quantization</div>
+            <label>Method <span class="tip" title="Precision used to store the model weights">?</span></label>
+            <select id="method"></select>
+            <div id="half-wrap" class="hidden">
+              <label>16-bit type</label>
+              <select id="half-dtype">
+                <option value="bf16">BF16 (bfloat16) - safer range, best on modern CPU/GPU</option>
+                <option value="fp16">FP16 (float16) - classic half precision</option>
+              </select>
+            </div>
+            <div class="method-card" id="method-card"></div>
+          </div>
+
+          <!-- TARGET -->
+          <div class="panel">
+            <div class="panel-title">Target</div>
+            <label>Device</label>
+            <select id="device"></select>
+            <div class="muted small" id="device-note"></div>
+            <label>Estimated output size</label>
+            <div id="estimate" class="estimate">Pick a model</div>
+          </div>
+
+          <!-- SAVE -->
+          <div class="panel">
+            <div class="panel-title">Save</div>
+            <label>Output Name</label>
+            <input id="output-name" placeholder="auto">
+            <label class="toggle"><input type="checkbox" id="verify-on" checked><span></span>Run test prompt after quantizing</label>
+            <input id="test-prompt" value="What is model quantization? Answer in 2 sentences.">
+            <div class="muted small">Saved to <code>outputs/&lt;name&gt;/</code></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Precision Reference <span class="muted small">click a row to select</span></div>
+          <div id="precision-table"></div>
+        </div>
+
+        <!-- JOB PROGRESS -->
+        <div class="panel hidden" id="job-panel">
+          <div class="panel-title">
+            <span>Job <span id="job-id" class="muted"></span></span>
+            <span><span class="badge" id="job-status">-</span>
+              <button class="btn btn-sm" id="btn-cancel">Cancel</button></span>
+          </div>
+          <div class="stages" id="stages"></div>
+          <div class="bar big"><i id="job-bar"></i></div>
+          <div class="muted small" id="job-msg"></div>
+          <div id="job-result"></div>
+          <pre class="console" id="job-log"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- CHAT -->
+    <section class="page" id="page-chat">
+      <header class="topbar">
+        <h1>Chat Test</h1>
+        <div class="actions chat-load">
+          <select id="chat-model"></select>
+          <select id="chat-device"></select>
+          <button class="btn btn-green" id="btn-load">Load</button>
+          <button class="btn" id="btn-unload">Unload</button>
+        </div>
+      </header>
+      <div class="chat-layout">
+        <div class="chat-main">
+          <div class="chat-status" id="chat-status">No model loaded</div>
+          <div class="messages" id="messages">
+            <div class="empty-chat" id="empty-chat">
+              <h2>Test your quantized model</h2>
+              <p class="muted">Load a model above, then ask it anything. Each reply shows tokens/sec so you can compare FP32, FP16, INT8 and INT4.</p>
+              <div class="suggestions">
+                <button>What is model quantization?</button>
+                <button>Write a Python function that reverses a string.</button>
+                <button>Explain the difference between RAM and VRAM in simple words.</button>
+                <button>Give me 3 tips to learn machine learning.</button>
+              </div>
+            </div>
+          </div>
+          <form class="composer" id="composer">
+            <textarea id="prompt" rows="1" placeholder="Message the model... (Enter to send, Shift+Enter for a new line)"></textarea>
+            <button type="submit" class="btn btn-green" id="btn-send">Send</button>
+            <button type="button" class="btn btn-red hidden" id="btn-stop">Stop</button>
+          </form>
+        </div>
+        <aside class="chat-side panel">
+          <div class="panel-title">Generation</div>
+          <label>System prompt</label>
+          <textarea id="sys-prompt" rows="3">You are a helpful assistant.</textarea>
+          <label>Temperature <span class="val" id="v-temp">0.7</span></label>
+          <input type="range" id="temp" min="0" max="2" step="0.05" value="0.7">
+          <label>Top P <span class="val" id="v-topp">0.9</span></label>
+          <input type="range" id="topp" min="0.05" max="1" step="0.05" value="0.9">
+          <label>Max new tokens <span class="val" id="v-maxtok">512</span></label>
+          <input type="range" id="maxtok" min="16" max="4096" step="16" value="512">
+          <label>Repetition penalty <span class="val" id="v-rep">1.1</span></label>
+          <input type="range" id="rep" min="1" max="2" step="0.05" value="1.1">
+          <button class="btn full" id="btn-newchat">New chat</button>
+          <div class="panel-title mt">Session stats</div>
+          <div id="chat-stats" class="kv"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ---------- MODELS -->
+    <section class="page" id="page-models">
+      <header class="topbar">
+        <h1>Quantized Models</h1>
+        <div class="actions"><button class="btn" id="btn-refresh-models">Refresh</button></div>
+      </header>
+      <div class="content"><div class="panel" id="models-table"></div></div>
+    </section>
+
+    <!-- ---------- SETTINGS -->
+    <section class="page" id="page-settings">
+      <header class="topbar"><h1>Settings</h1></header>
+      <div class="content">
+        <div class="panel">
+          <div class="panel-title">Hugging Face</div>
+          <label>Access token <span class="muted small">(only needed for gated models like Llama / Gemma)</span></label>
+          <div class="row">
+            <input id="hf-token" type="password" placeholder="hf_...">
+            <button class="btn btn-green" id="btn-save-token">Save</button>
+          </div>
+          <div class="muted small" id="token-state"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">System</div>
+          <div id="sys-info" class="kv"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
