@@ -657,19 +657,61 @@ function initChat() {
 
 /* ------------------------------------------------------------ settings */
 async function renderSettings() {
+  renderNetwork();
   const s = await api("/api/settings");
   $("#token-state").textContent = s.hf_token_set ? `Token saved (${s.hf_token_hint})` : "No token saved";
   const sys = await loadSystem();
   const rows = [
     ["App version", sys.version], ["OS", sys.os], ["Python", sys.python], ["PyTorch", sys.torch],
     ["CUDA", sys.cuda ? "available" : "not available"], ["GPU", sys.gpu ? `${sys.gpu.name} (${sys.gpu.total_gb} GB)` : "-"],
-    ["CPU", `${sys.cpu} - ${sys.cpu_cores} threads`], ["RAM", `${sys.ram_free_gb} / ${sys.ram_total_gb} GB free`],
+    ["CPU", `${sys.cpu_name || sys.cpu} - ${sys.cpu_cores} threads`], ["RAM", `${sys.ram_free_gb} / ${sys.ram_total_gb} GB free`],
     ["Downloads folder", sys.models_dir], ["Outputs folder", sys.outputs_dir],
   ];
   $("#sys-info").innerHTML = rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>`).join("");
 }
 
+async function renderNetwork() {
+  const n = await api("/api/settings/network");
+  const r = n.running;
+  $("#net-host").value = n.saved_host;
+  $("#net-port").value = n.saved_port;
+  $("#net-hosts").innerHTML = n.interfaces.map((i) => `<option value="${esc(i.ip)}">${esc(i.label)}</option>`).join("");
+  $("#net-running").textContent = `running on ${r.host}:${r.port}`;
+  let hint = "Priority: command line --host/--port > QS_HOST / QS_PORT env vars > this setting. " +
+    "A port set here is used exactly - if it is busy the app reports an error instead of picking another one.";
+  if (n.env_override) hint = "⚠ QS_HOST / QS_PORT environment variables are set - they override this setting at launch. " + hint;
+  $("#net-hint").textContent = hint;
+  showNetUrls(r.lan_urls);
+}
+
+function showNetUrls(urls, extra = "") {
+  $("#net-msg").innerHTML = (extra || (urls && urls.length)) ? `<div class="net-ok">${extra}${
+    urls && urls.length ? "Other machines can open: " + urls.map((u) => `<b>${esc(u)}</b>`).join(", ") +
+    "<br>⚠ The app has no login - only expose it on networks you trust, and allow the port in the firewall." : ""}</div>` : "";
+}
+
+async function saveNetwork(applyNow) {
+  const body = { host: $("#net-host").value.trim() || "127.0.0.1", port: +$("#net-port").value || 7860, apply_now: applyNow };
+  try {
+    const r = await api("/api/settings/network", { method: "POST", body });
+    if (r.applied) {
+      toast(`Moving to ${r.host}:${r.port} ...`);
+      showNetUrls(r.lan_urls, `Now running on <b>${esc(r.host)}:${r.port}</b>. `);
+      // Desktop window is re-pointed by the backend; a browser tab follows here
+      if (state.system.mode !== "desktop") {
+        const target = r.host === "0.0.0.0" ? `${location.protocol}//${location.hostname}:${r.port}` : r.url;
+        setTimeout(() => (location.href = target + "/#/settings"), 1200);
+      }
+    } else {
+      toast(applyNow ? "Saved - already running on this address" : "Saved - used on the next launch");
+      showNetUrls(r.lan_urls, `Saved ${esc(r.host)}:${r.port}. `);
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
 function initSettings() {
+  $("#btn-net-apply").onclick = () => saveNetwork(true);
+  $("#btn-net-save").onclick = () => saveNetwork(false);
   $("#btn-save-token").onclick = async () => {
     await api("/api/settings", { method: "POST", body: { hf_token: $("#hf-token").value } });
     $("#hf-token").value = "";

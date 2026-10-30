@@ -1,6 +1,7 @@
 """FastAPI app: REST endpoints for the UI + static file hosting."""
 
 import json
+import os
 import platform
 import shutil
 
@@ -11,13 +12,11 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, desktop, hf_catalog, sysspec
+from . import __version__, desktop, hf_catalog, netconfig, sysspec
 from .chat import engine
 from .config import MODELS_DIR, OUTPUTS_DIR, ROOT, STATIC_DIR
 from .jobs import STAGES, manager
 from .quantizer import METHODS, default_output_name, list_outputs
-
-SETTINGS_FILE = ROOT / "data" / "settings.json"
 
 app = FastAPI(title="Quant Studio", version=__version__)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -25,14 +24,10 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # ---------------------------------------------------------------- settings
 def load_settings():
-    if SETTINGS_FILE.exists():
-        return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-    return {"hf_token": ""}
+    return {"hf_token": "", **netconfig.load_settings()}
 
 
-def save_settings(data):
-    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+save_settings = netconfig.save_settings
 
 
 class SettingsIn(BaseModel):
@@ -52,6 +47,49 @@ def set_settings(body: SettingsIn):
     s["hf_token"] = body.hf_token.strip()
     save_settings(s)
     return get_settings()
+
+
+class NetworkIn(BaseModel):
+    host: str
+    port: int
+    apply_now: bool = True
+
+
+@app.get("/api/settings/network")
+def get_network():
+    s = load_settings()
+    overridden = bool(os.environ.get("QS_HOST") or os.environ.get("QS_PORT"))
+    return {
+        "saved_host": s.get("host") or netconfig.DEFAULT_HOST,
+        "saved_port": s.get("port") or netconfig.DEFAULT_PORT,
+        "running": desktop.info(),
+        "interfaces": netconfig.interfaces(),
+        "env_override": overridden,
+        "can_apply_live": desktop.start_server is not None,
+    }
+
+
+@app.post("/api/settings/network")
+def set_network(body: NetworkIn):
+    try:
+        host, port = netconfig.validate(body.host, body.port)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    moving = (host, port) != (desktop.host, desktop.port)
+    if body.apply_now and moving and not netconfig.port_free(host, port):
+        raise HTTPException(409, f"Port {port} on {host} is already in use - choose another port.")
+    s = load_settings()
+    s["host"], s["port"] = host, port
+    save_settings(s)
+    result = {"saved": True, "host": host, "port": port, "applied": False,
+              "lan_urls": netconfig.lan_urls(host, port)}
+    if body.apply_now and moving and desktop.start_server is not None:
+        try:
+            result["url"] = desktop.rebind(host, port)
+            result["applied"] = True
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(500, f"Saved, but could not start on {host}:{port}: {e}")
+    return result
 
 
 # ---------------------------------------------------------------- pages

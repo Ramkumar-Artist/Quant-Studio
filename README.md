@@ -84,6 +84,31 @@ python launcher.py --build-offline-bundle  # save all wheels to wheelhouse/ (see
 python app.py --server --port 8000         # server only, use from another browser
 ```
 
+## IP address and port (production)
+
+By default the app listens on **127.0.0.1:7860**, which means only this computer can reach it. If 7860 is busy,
+it uses the next free port. To use a specific IP or port, open **Settings → Network**:
+
+- **IP address**:
+  - `127.0.0.1` keeps the app on this computer only.
+  - `0.0.0.0` listens on all network interfaces, so other machines can connect.
+  - You can also pick one interface's IP from the list.
+- **Port**: any number from 1 to 65535. A port you set is used **exactly**. If it is busy, the app shows an
+  error instead of quietly switching to another port, because firewalls usually allow only one specific port.
+- **Save & apply** moves the running app to the new address straight away. The desktop window reloads itself,
+  and a browser tab is redirected. **Save for next launch** only stores the setting.
+- The panel shows the URL other machines should use, for example `http://192.168.0.100:8123`.
+  The app has **no login**, so only expose it on trusted networks, and allow the port in the firewall.
+
+The setting is saved in `data/settings.json`. For servers and services you can override it without the UI:
+
+```bash
+python app.py --server --host 0.0.0.0 --port 8080        # command line (highest priority)
+QS_HOST=0.0.0.0 QS_PORT=8080 python app.py --server     # environment variables
+```
+
+Priority: `--host/--port` > `QS_HOST`/`QS_PORT` > Settings page > default.
+
 ## Offline use
 
 - **After installing**, the app never downloads dependencies again. If there's no internet at

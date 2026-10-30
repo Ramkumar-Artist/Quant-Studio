@@ -265,6 +265,26 @@
           <div class="muted small" id="token-state"></div>
         </div>
         <div class="panel">
+          <div class="panel-title">Network <span class="muted small" id="net-running"></span></div>
+          <div class="grid net-grid">
+            <div>
+              <label>IP address <span class="tip" title="127.0.0.1 = only this computer. 0.0.0.0 = every network interface (other machines can connect). Or pick one specific interface.">?</span></label>
+              <input id="net-host" list="net-hosts" placeholder="127.0.0.1">
+              <datalist id="net-hosts"></datalist>
+            </div>
+            <div>
+              <label>Port</label>
+              <input id="net-port" type="number" min="1" max="65535" placeholder="7860">
+            </div>
+            <div class="net-actions">
+              <button class="btn btn-green" id="btn-net-apply">Save &amp; apply</button>
+              <button class="btn" id="btn-net-save">Save for next launch</button>
+            </div>
+          </div>
+          <div class="muted small" id="net-hint"></div>
+          <div id="net-msg"></div>
+        </div>
+        <div class="panel">
           <div class="panel-title">System</div>
           <div id="sys-info" class="kv"></div>
         </div>

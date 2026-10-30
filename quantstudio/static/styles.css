@@ -227,3 +227,11 @@ tr:last-child td { border-bottom: 0; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #26262c; border-radius: 6px; border: 2px solid var(--bg); }
+
+/* ---------------- settings: network */
+.net-grid { grid-template-columns: 1.4fr .6fr auto; align-items: end; gap: 12px; }
+.net-actions { display: flex; gap: 8px; }
+@media (max-width: 800px) { .net-grid { grid-template-columns: 1fr; } }
+#net-hint { margin-top: 10px; }
+.net-ok { background: #16a34a14; border: 1px solid #16a34a55; color: #86efac; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 10px; }
+.net-ok a { color: inherit; }
