@@ -14,7 +14,7 @@ if not exist ".venv\Scripts\python.exe" (
     python -m pip install --upgrade pip
 
     where nvidia-smi >nul 2>nul
-    if %errorlevel%==0 (
+    if not errorlevel 1 (
         echo [setup] NVIDIA GPU detected - installing CUDA build of PyTorch ...
         pip install torch --index-url https://download.pytorch.org/whl/cu126 || goto :error
     ) else (
