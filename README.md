@@ -84,6 +84,44 @@ python launcher.py --build-offline-bundle  # save all wheels to wheelhouse/ (see
 python app.py --server --port 8000         # server only, use from another browser
 ```
 
+## Menus, config files and updates
+
+The menu bar at the top works the same in the desktop window and in the browser.
+
+| Menu | Items |
+|------|-------|
+| **File** | New Job (Ctrl+N), **Save Config…** (Ctrl+S), **Load Config…** (Ctrl+O), Export Chat… (Ctrl+E), Open Outputs/Models Folder, Open in Browser, Check for Updates…, Restart, Exit (Ctrl+Q) |
+| **Edit** | Preferences… (Ctrl+,), Network (IP / Port)…, Reset Job Form, Clear Chat, Reset Saved Defaults, Copy App Address |
+| **Help** | About (F1): author, GitHub and version. Also Keyboard Shortcuts, GitHub Repository, Documentation, Report an Issue, Author on GitHub |
+
+**Config files (moving settings to another system)**
+
+1. Use **File › Save Config…** to write a `quantstudio-config-<date>.json` file. It contains:
+   - the network IP and port,
+   - the job defaults: model source, method, device, 16-bit type and test prompt,
+   - the chat settings,
+   - optionally, your Hugging Face and GitHub tokens. Leave these out unless you keep the file private.
+2. Copy the file to the other machine.
+3. Use **File › Load Config…** there. It shows a preview, then applies everything. It can also move the app
+   to the configured IP and port immediately.
+
+The job form and chat settings are also remembered between launches on the same machine.
+
+**Update**
+
+Use the **Update** button (bottom left) or **Help › Check for Updates…**. It compares your installed version with the
+latest commit on GitHub, lists what's new, and installs it:
+
+- **Installed with `git clone`:** it runs `git pull --ff-only`, using your normal git login. This works for
+  private repositories too.
+- **Installed from a zip:** it downloads the latest code from GitHub. If the repository is private, set a
+  **GitHub token** under **Settings › Accounts** first. A fine-grained token with read-only *Contents* access is enough.
+
+Your models, outputs, settings and installed packages are never touched. After updating, click **Restart**.
+If `requirements.txt` changed, the launcher installs the new packages on that restart.
+An amber dot on the Update button means a new version is available. It's checked automatically at
+startup when you're online.
+
 ## IP address and port (production)
 
 By default the app listens on **127.0.0.1:7860**, which means only this computer can reach it. If 7860 is busy,
