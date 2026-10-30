@@ -15,7 +15,7 @@ from pathlib import Path
 
 import torch
 
-from .compat import patch_quanto
+from .compat import patch_quanto, resolve_device
 from .config import META_FILE, OUTPUTS_DIR
 
 METHODS = {
@@ -85,8 +85,8 @@ def run_quantization(job, source_path, source_name, method, device="cpu",
 
     if method not in METHODS:
         raise ValueError(f"Unknown method {method!r}")
-    if device == "cuda" and not torch.cuda.is_available():
-        job.log("CUDA not available - falling back to CPU")
+    if resolve_device(device) != device:
+        job.log(f"{device.upper()} not available - falling back to CPU")
         device = "cpu"
 
     spec = METHODS[method]

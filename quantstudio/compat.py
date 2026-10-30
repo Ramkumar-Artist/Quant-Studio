@@ -44,3 +44,13 @@ def patch_quanto():
 
     cpp.ext._lib = _PureTorchLib()
     print("[compat] No C++ compiler found - using pure-PyTorch INT4 unpack kernel", flush=True)
+
+
+def resolve_device(device):
+    """Map the UI choice to a usable torch device, falling back to CPU."""
+    if device == "cuda" and torch.cuda.is_available():
+        return "cuda"
+    mps = getattr(torch.backends, "mps", None)
+    if device == "mps" and mps is not None and mps.is_available():
+        return "mps"
+    return "cpu"

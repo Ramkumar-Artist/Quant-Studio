@@ -1,35 +1,43 @@
 @echo off
 REM ---------------------------------------------------------------
-REM  Quant Studio - one-click launcher for Windows
-REM  First run: creates .venv and installs dependencies.
-REM  Later runs: just starts the app.
-REM  Extra args are passed to app.py  (e.g. start.bat --port 8000)
+REM  Quant Studio - Windows launcher
+REM  Finds a suitable Python and runs launcher.py, which checks the
+REM  system, installs dependencies on the first run and opens the app.
+REM  Extra args are passed through  (e.g. start.bat --browser)
 REM ---------------------------------------------------------------
 cd /d "%~dp0"
+title Quant Studio
 
-if not exist ".venv\Scripts\python.exe" (
-    echo [setup] Creating virtual environment in .venv ...
-    python -m venv .venv || goto :error
-    call ".venv\Scripts\activate.bat"
-    python -m pip install --upgrade pip
-
-    where nvidia-smi >nul 2>nul
-    if not errorlevel 1 (
-        echo [setup] NVIDIA GPU detected - installing CUDA build of PyTorch ...
-        pip install torch --index-url https://download.pytorch.org/whl/cu126 || goto :error
-    ) else (
-        echo [setup] No NVIDIA GPU found - installing CPU build of PyTorch ...
-        pip install torch --index-url https://download.pytorch.org/whl/cpu || goto :error
-    )
-    pip install -r requirements.txt || goto :error
-) else (
-    call ".venv\Scripts\activate.bat"
+REM Already installed: use the app's own Python (works fully offline)
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" launcher.py %*
+    goto :end
 )
 
-python app.py %*
-goto :eof
+REM First run: pick Python 3.12 / 3.13 / 3.11 / 3.10 (best PyTorch support)
+set "PY="
+for %%V in (3.12 3.13 3.11 3.10) do (
+    if not defined PY (
+        py -%%V -c "import sys" >nul 2>nul && set "PY=py -%%V"
+    )
+)
+if not defined PY (
+    python -c "import sys; sys.exit(0 if (3,10) <= sys.version_info[:2] <= (3,13) else 1)" >nul 2>nul && set "PY=python"
+)
+if not defined PY (
+    echo.
+    echo  Python 3.10 - 3.13 was not found.
+    echo  Install Python 3.12 from https://www.python.org/downloads/  ^(tick "Add python.exe to PATH"^)
+    echo  then run start.bat again.
+    echo.
+    pause
+    goto :eof
+)
+%PY% launcher.py %*
 
-:error
-echo.
-echo [setup] Something went wrong. Delete the .venv folder and try again.
-pause
+:end
+if errorlevel 1 (
+    echo.
+    echo  Quant Studio exited with an error - see data\launcher.log
+    pause
+)

@@ -98,10 +98,28 @@ async function renderDashboard() {
     ? `<div class="v">${esc(s.gpu.name.replace("NVIDIA GeForce ", ""))}</div><div class="muted small">${s.gpu.free_gb} / ${s.gpu.total_gb} GB VRAM free</div>`
     : `<div class="v">None</div><div class="muted small">CPU mode - INT8 recommended</div>`;
   $("#sys-cards").innerHTML = `
-    <div class="panel sys"><div class="k">CPU</div><div class="v">${s.cpu_cores} threads</div><div class="muted small">${esc(s.cpu)}</div></div>
+    <div class="panel sys"><div class="k">CPU</div><div class="v">${s.cpu_cores} threads</div><div class="muted small">${esc(s.cpu_name || s.cpu)}</div></div>
     <div class="panel sys"><div class="k">System RAM</div><div class="v">${s.ram_free_gb} GB free</div><div class="muted small">of ${s.ram_total_gb} GB</div></div>
     <div class="panel sys"><div class="k">GPU</div>${gpu}</div>
     <div class="panel sys"><div class="k">Disk free</div><div class="v">${s.disk_free_gb} GB</div><div class="muted small">torch ${esc(s.torch)}</div></div>`;
+  const inst = s.install;
+  const rows = inst ? [
+    ["Installed", inst.installed?.replace("T", " ")], ["PyTorch build", `${inst.torch_version} (${inst.torch_tag})`],
+    ["GPU acceleration", inst.cuda_ok ? "CUDA ✔" : inst.mps_ok ? "Apple MPS ✔" : "CPU only"],
+    ["Install source", inst.offline_bundle ? "offline bundle" : "online (one time)"],
+    ["Runs offline", "yes ✔ - no downloads after install"],
+  ] : [["Install", "running from a manual Python environment"], ["PyTorch", s.torch]];
+  rows.push(["Network", s.online ? "online" : "offline - local models only"], ["Window", s.mode]);
+  $("#dash-install").innerHTML = rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>`).join("");
+  const rec = s.recommend || { notes: [] };
+  const fit = rec.gpu_fit_b ? `<div class="rec-fit">
+      <div class="stat"><div class="k">FP16 on GPU</div><div class="v">≤ ${rec.gpu_fit_b.fp16}B</div></div>
+      <div class="stat"><div class="k">INT8 on GPU</div><div class="v">≤ ${rec.gpu_fit_b.int8}B</div></div>
+      <div class="stat"><div class="k">INT4 on GPU</div><div class="v">≤ ${rec.gpu_fit_b.int4}B</div></div></div>` : "";
+  $("#dash-rec").innerHTML = `${fit}<div class="rec-fit"><div class="stat"><div class="k">Recommended</div>
+      <div class="v g">${esc((state.methods[rec.method] || {}).label || "INT8")} on ${esc((rec.device || "cpu").toUpperCase())}</div></div>
+      <div class="stat"><div class="k">Max model to quantize</div><div class="v">~${rec.max_quantize_params_b}B</div></div></div>
+    <ul class="rec-list">${rec.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
   $("#dash-precision").innerHTML = precisionTable(null, false);
   const { outputs } = await api("/api/outputs");
   $("#dash-outputs").innerHTML = outputs.length ? outputsTable(outputs.slice(0, 5)) :
@@ -111,7 +129,10 @@ async function renderDashboard() {
 async function loadSystem() {
   state.system = await api("/api/system");
   const s = state.system;
-  $("#side-device").textContent = s.gpu ? "GPU: " + s.gpu.name.replace("NVIDIA GeForce ", "") : "CPU only";
+  $("#side-device").textContent = s.gpu ? "GPU: " + s.gpu.name.replace("NVIDIA GeForce ", "") :
+    s.mps ? "Apple GPU (MPS)" : "CPU only";
+  $("#net-dot").className = "dot " + (s.online ? "on" : "off");
+  $("#net-label").textContent = s.online ? "Online" : "Offline mode";
   return s;
 }
 
@@ -127,6 +148,7 @@ function initQuantize() {
   // device dropdown
   const s = state.system;
   const dev = [`<option value="cpu">CPU (${s.cpu_cores} threads, ${s.ram_total_gb} GB RAM)</option>`];
+  if (s.mps) dev.unshift(`<option value="mps">Apple GPU (Metal / MPS)</option>`);
   if (s.cuda) dev.unshift(`<option value="cuda">GPU - ${esc(s.gpu.name)} (${s.gpu.total_gb} GB)</option>`);
   $("#device").innerHTML = dev.join("");
   $("#chat-device").innerHTML = dev.join("");
@@ -163,7 +185,20 @@ function initQuantize() {
     if (state.jobId) { await api(`/api/jobs/${state.jobId}/cancel`, { method: "POST" }); toast("Cancel requested"); }
   };
 
-  selectMethod(state.method);
+  // native folder picker only exists inside the desktop window
+  if (s.mode === "desktop") {
+    $("#btn-browse-local").classList.remove("hidden");
+    $("#btn-browse-local").onclick = async () => {
+      const { path } = await api("/api/pick-folder", { method: "POST" });
+      if (path) { $("#local-path").value = path; checkLocal(); }
+    };
+  }
+  if (!s.online) {
+    // Offline: Hugging Face is unreachable, start on the Local Path tab
+    $('#src-seg button[data-src="local"]').click();
+  }
+
+  selectMethod(s.recommend?.method || state.method);
   updateDeviceNote();
   loadHub();
 }
@@ -226,6 +261,12 @@ function selectMethodRefresh() {
 }
 
 async function loadHub() {
+  if (state.system && !state.system.online) {
+    $("#hub-select").innerHTML = "";
+    $("#hub-status").innerHTML = `<div class="offline-note">Offline mode - the Hugging Face list needs internet.
+      Use <b>Local Path</b> with a downloaded model. Restart the app when you're back online.</div>`;
+    return;
+  }
   const search = $("#hub-search").value.trim();
   $("#hub-status").textContent = "Loading models from Hugging Face...";
   try {
@@ -264,6 +305,9 @@ function largeWarning(params) {
 async function checkUrl() {
   const v = $("#hf-url").value.trim();
   if (!v) return;
+  if (!state.system.online) {
+    return setSelected(null, `<div class="err">Offline mode - downloading needs internet. Use Local Path instead.</div>`);
+  }
   $("#model-info").innerHTML = `<div>Checking ${esc(v)}...</div>`;
   try {
     const info = await api(`/api/hub/info?source=${encodeURIComponent(v)}`);
@@ -644,6 +688,10 @@ function initSettings() {
     toast("Backend not reachable: " + e.message, true);
     return;
   }
+  $("#btn-browser").onclick = async () => {
+    const r = await api("/api/open-browser", { method: "POST" });
+    toast("Opened " + r.url + " in your browser");
+  };
   initQuantize();
   initChat();
   initSettings();

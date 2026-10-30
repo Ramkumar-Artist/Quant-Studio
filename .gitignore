@@ -12,6 +12,9 @@ outputs/
 *.bin
 *.gguf
 
+# Offline install bundles (several GB of wheels)
+wheelhouse/
+
 # App runtime data
 data/
 *.log

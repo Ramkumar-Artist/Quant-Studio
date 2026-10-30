@@ -44,6 +44,21 @@ nav a:hover { background: var(--panel-2); color: var(--text); }
 nav a.active { background: var(--panel-2); color: var(--text); box-shadow: inset 3px 0 0 var(--green); }
 .sidebar-foot { margin-top: auto; padding: 8px; }
 .side-job { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+.side-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.side-status #side-device { width: 100%; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.on { background: var(--green-hi); box-shadow: 0 0 6px var(--green-hi); }
+.dot.off { background: var(--amber); }
+.side-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.side-btn:hover { background: var(--panel-2); border-color: var(--border-2); }
+.side-btn svg { width: 17px; height: 17px; fill: currentColor; flex: none; }
+.two-col { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+.rec-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.rec-list li { margin-bottom: 4px; }
+.rec-fit { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.offline-note { background: #f59e0b14; border: 1px solid #f59e0b55; color: #fcd34d; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
 .side-job-title { font-size: 12px; margin-bottom: 6px; }
 
 main { flex: 1; min-width: 0; overflow: hidden; display: flex; }
@@ -62,7 +77,8 @@ main { flex: 1; min-width: 0; overflow: hidden; display: flex; }
 @media (max-width: 720px) {
   .job-grid { grid-template-columns: 1fr; }
   .sidebar { width: 64px; padding: 12px 8px; }
-  .brand-name, nav a span, .sidebar-foot { display: none; }
+  .brand-name, nav a span, .side-status, .side-job, .side-btn span { display: none; }
+  .side-btn { justify-content: center; }
   nav a { font-size: 0; justify-content: center; }
 }
 

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, hf_catalog
+from . import __version__, desktop, hf_catalog, sysspec
 from .chat import engine
 from .config import MODELS_DIR, OUTPUTS_DIR, ROOT, STATIC_DIR
 from .jobs import STAGES, manager
@@ -60,6 +60,43 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+_spec_cache = {}
+
+
+def machine_spec():
+    if "spec" not in _spec_cache:
+        spec = sysspec.detect(ROOT)
+        _spec_cache["spec"] = spec
+        _spec_cache["rec"] = sysspec.recommend(spec)
+    return _spec_cache["spec"], _spec_cache["rec"]
+
+
+def install_profile():
+    marker = ROOT / ".venv" / "quantstudio-install.json"
+    try:
+        return json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+@app.get("/api/app")
+def app_info():
+    return desktop.info()
+
+
+@app.post("/api/open-browser")
+def open_browser():
+    desktop.open_browser()
+    return {"ok": True, "url": desktop.base_url}
+
+
+@app.post("/api/pick-folder")
+def pick_folder():
+    if desktop.window is None:
+        raise HTTPException(400, "Folder picker is only available in the desktop app")
+    return {"path": desktop.pick_folder()}
+
+
 @app.get("/api/system")
 def system():
     vm = psutil.virtual_memory()
@@ -69,7 +106,15 @@ def system():
         free, total = torch.cuda.mem_get_info(0)
         gpu = {"name": props.name, "total_gb": round(total / 1e9, 1), "free_gb": round(free / 1e9, 1)}
     disk = shutil.disk_usage(ROOT)
+    spec, rec = machine_spec()
+    mps = getattr(torch.backends, "mps", None)
     return {
+        "cpu_name": spec["cpu"],
+        "mps": bool(mps and mps.is_available()),
+        "online": desktop.online,
+        "mode": desktop.mode,
+        "install": install_profile(),
+        "recommend": rec,
         "version": __version__,
         "os": f"{platform.system()} {platform.release()}",
         "python": platform.python_version(),

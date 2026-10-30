@@ -1,8 +1,9 @@
-# --- Core deep-learning stack -------------------------------------------
-# For NVIDIA GPU support install the CUDA build of torch first, e.g.:
+# PyTorch is installed by launcher.py first, using the build that matches this
+# machine (CUDA / ROCm / Apple MPS / CPU). Manual install, e.g.:
 #   pip install torch --index-url https://download.pytorch.org/whl/cu126
-# (start.bat / start.sh do this automatically when an NVIDIA GPU is found)
 torch>=2.2
+
+# --- Model stack ---------------------------------------------------------
 transformers>=4.44,<5
 accelerate>=0.30
 safetensors>=0.4
@@ -15,7 +16,13 @@ optimum-quanto>=0.2.4
 # --- Hugging Face Hub (model search + download) --------------------------
 huggingface_hub[hf_xet]>=0.24
 
-# --- Web application -----------------------------------------------------
+# --- App server ----------------------------------------------------------
 fastapi>=0.110
 uvicorn>=0.29
 psutil>=5.9
+
+# --- Native desktop window -----------------------------------------------
+# Windows: Edge WebView2, macOS: WKWebView, Linux: Qt WebEngine (pip wheels,
+# no system packages needed)
+pywebview>=5.0; sys_platform != "linux"
+pywebview[qt]>=5.0; sys_platform == "linux"

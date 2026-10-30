@@ -10,7 +10,7 @@ from pathlib import Path
 
 import torch
 
-from .compat import patch_quanto
+from .compat import patch_quanto, resolve_device
 from .config import META_FILE, OUTPUTS_DIR
 from .quantizer import free_memory
 
@@ -66,8 +66,7 @@ class ChatEngine:
             path = Path(name)
         if not (path / "config.json").exists():
             raise ValueError(f"No model found at {path}")
-        if device == "cuda" and not torch.cuda.is_available():
-            device = "cpu"
+        device = resolve_device(device)
 
         meta_file = path / META_FILE
         meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {
