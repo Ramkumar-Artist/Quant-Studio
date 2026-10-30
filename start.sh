@@ -1,33 +1,74 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------
 #  Quant Studio - Linux / macOS launcher
-#  Finds a suitable Python and runs launcher.py, which checks the
-#  system, installs dependencies on the first run and opens the app.
-#  Extra args are passed through  (e.g. ./start.sh --browser)
+#  Uses the app's own portable Python in runtime/python - nothing
+#  needs to be installed on the machine. First run downloads it
+#  (or takes it from wheelhouse/ for offline installs), checks the
+#  SHA-256 from runtime.lock, then launcher.py installs dependencies.
+#
+#    ./start.sh                 open the app
+#    ./start.sh --browser       open in the web browser
+#    ./start.sh --reset-python  delete runtime/ and set up again
 # ---------------------------------------------------------------
-cd "$(dirname "$0")" || exit 1
+set -e
+cd "$(dirname "$0")"
 
-# Already installed: use the app's own Python (works fully offline)
-if [ -x ".venv/bin/python" ]; then
-    exec .venv/bin/python launcher.py "$@"
+if [ "$1" = "--reset-python" ]; then
+    echo "[setup] Removing runtime/ ..."
+    rm -rf runtime
+    shift
 fi
 
-PY=""
-for cand in python3.12 python3.13 python3.11 python3.10 python3 python; do
-    if command -v "$cand" >/dev/null 2>&1 && \
-       "$cand" -c 'import sys; sys.exit(0 if (3,10) <= sys.version_info[:2] <= (3,13) else 1)' 2>/dev/null; then
-        PY="$cand"; break
-    fi
-done
+PY="runtime/python/bin/python3"
 
-if [ -z "$PY" ]; then
-    echo "Python 3.10 - 3.13 was not found."
-    if [ "$(uname)" = "Darwin" ]; then
-        echo "Install it with:  brew install python@3.12   (or from https://www.python.org/downloads/)"
+lock() { grep -E "^$1=" runtime.lock | head -n1 | cut -d= -f2-; }
+
+bootstrap() {
+    case "$(uname -s)" in
+        Linux)  os_tag="unknown-linux-gnu"; os_dir="linux" ;;
+        Darwin) os_tag="apple-darwin";      os_dir="darwin" ;;
+        *) echo "Unsupported OS: $(uname -s)"; exit 1 ;;
+    esac
+    machine="$(uname -m)"
+    case "$machine" in
+        x86_64|amd64)  arch="x86_64" ;;
+        arm64|aarch64) arch="aarch64" ;;
+        *) echo "Unsupported CPU architecture: $machine"; exit 1 ;;
+    esac
+    triple="$arch-$os_tag"
+    expected="$(lock "$triple")"
+    [ -n "$expected" ] || { echo "No portable Python listed for $triple in runtime.lock"; exit 1; }
+
+    name="cpython-$(lock python)+$(lock release)-$triple-install_only.tar.gz"
+    bundle="wheelhouse/$os_dir-$machine/python-runtime.tar.gz"
+    mkdir -p runtime
+    archive="runtime/$name"
+
+    if [ -f "$bundle" ]; then
+        echo "[setup] Using offline Python from $bundle"
+        cp "$bundle" "$archive"
     else
-        echo "Install it with:  sudo apt install python3.12 python3.12-venv   (or your distro's package manager)"
+        url="$(lock base_url)/$(lock release)/${name//+/%2B}"
+        echo "[setup] Downloading portable Python $(lock python) ($triple, ~30 MB) ..."
+        if command -v curl >/dev/null 2>&1; then curl -fL --progress-bar -o "$archive" "$url"
+        elif command -v wget >/dev/null 2>&1; then wget -q --show-progress -O "$archive" "$url"
+        else echo "Need curl or wget to download Python"; exit 1; fi
     fi
-    exit 1
-fi
 
+    if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$archive" | cut -d' ' -f1)"
+    else actual="$(shasum -a 256 "$archive" | cut -d' ' -f1)"; fi
+    if [ "$actual" != "$expected" ]; then
+        rm -f "$archive"
+        echo "Checksum mismatch for $name (expected $expected, got $actual) - download refused."
+        exit 1
+    fi
+    echo "[setup] Checksum OK - extracting ..."
+    rm -rf runtime/python
+    tar -xzf "$archive" -C runtime
+    rm -f "$archive"
+    [ -x "$PY" ] || { echo "Extraction failed: $PY missing"; exit 1; }
+    echo "[setup] Portable Python ready in runtime/python"
+}
+
+[ -x "$PY" ] || bootstrap
 exec "$PY" launcher.py "$@"

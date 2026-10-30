@@ -339,7 +339,7 @@ def machine_spec():
 
 
 def install_profile():
-    marker = ROOT / ".venv" / "quantstudio-install.json"
+    marker = ROOT / "runtime" / "quantstudio-install.json"
     try:
         return json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):

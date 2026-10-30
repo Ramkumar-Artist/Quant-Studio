@@ -1,0 +1,13 @@
+# Portable Python bundled with Quant Studio (no system Python or .venv needed).
+# Source: python-build-standalone "install_only" builds.
+# start.bat / start.sh download the build for this machine into runtime/python
+# and check it against the SHA-256 below before extracting.
+release=20261026
+python=3.12.16
+base_url=https://github.com/astral-sh/python-build-standalone/releases/download
+x86_64-pc-windows-msvc=590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5
+aarch64-pc-windows-msvc=ad585318bfe47980cbaa90be12a65319c5b4eec7472655428528068e710a6c9a
+x86_64-unknown-linux-gnu=6a79e922e50006b601f29e688407659da1c2b86ebcd4e9c7254cf234be8b89de
+aarch64-unknown-linux-gnu=a945427411dc6851a1393533b74a4a1ac434321ae397f2ec69897a9b4fde032b
+x86_64-apple-darwin=a962e47df522889eaa7ff0d6a56203f1079f68aabb65ffdbe8455f362bc769f3
+aarch64-apple-darwin=fbf4afef53c2a6b72bb741bc06d5671a9dfaf87bd84e5aa73ac9b3d0d589f14e

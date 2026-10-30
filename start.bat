@@ -1,43 +1,34 @@
 @echo off
 REM ---------------------------------------------------------------
 REM  Quant Studio - Windows launcher
-REM  Finds a suitable Python and runs launcher.py, which checks the
-REM  system, installs dependencies on the first run and opens the app.
-REM  Extra args are passed through  (e.g. start.bat --browser)
+REM  Uses the app's own portable Python in runtime\python - nothing
+REM  needs to be installed on the machine. First run downloads it
+REM  (or takes it from wheelhouse\ for offline installs), then
+REM  launcher.py checks the system and installs the dependencies.
+REM
+REM    start.bat                 open the app
+REM    start.bat --browser       open in the web browser
+REM    start.bat --reset-python  delete runtime\ and set up again
 REM ---------------------------------------------------------------
 cd /d "%~dp0"
 title Quant Studio
 
-REM Already installed: use the app's own Python (works fully offline)
-if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" launcher.py %*
-    goto :end
+if /i "%~1"=="--reset-python" (
+    echo [setup] Removing runtime\ ...
+    rmdir /s /q runtime 2>nul
+    shift
 )
 
-REM First run: pick Python 3.12 / 3.13 / 3.11 / 3.10 (best PyTorch support)
-set "PY="
-for %%V in (3.12 3.13 3.11 3.10) do (
-    if not defined PY (
-        py -%%V -c "import sys" >nul 2>nul && set "PY=py -%%V"
-    )
+if not exist "runtime\python\python.exe" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "tools\bootstrap.ps1"
+    if errorlevel 1 goto :error
 )
-if not defined PY (
-    python -c "import sys; sys.exit(0 if (3,10) <= sys.version_info[:2] <= (3,13) else 1)" >nul 2>nul && set "PY=python"
-)
-if not defined PY (
-    echo.
-    echo  Python 3.10 - 3.13 was not found.
-    echo  Install Python 3.12 from https://www.python.org/downloads/  ^(tick "Add python.exe to PATH"^)
-    echo  then run start.bat again.
-    echo.
-    pause
-    goto :eof
-)
-%PY% launcher.py %*
 
-:end
-if errorlevel 1 (
-    echo.
-    echo  Quant Studio exited with an error - see data\launcher.log
-    pause
-)
+"runtime\python\python.exe" launcher.py %*
+if errorlevel 1 goto :error
+goto :eof
+
+:error
+echo.
+echo  Quant Studio stopped with an error - see the messages above and data\launcher.log
+pause

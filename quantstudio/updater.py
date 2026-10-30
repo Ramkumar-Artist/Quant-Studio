@@ -4,7 +4,7 @@ Self-update from the GitHub repo in about.json.
   * git clone  -> `git pull --ff-only` (refuses if you have local code edits)
   * zip / copy -> download the branch zip and copy the code over
 
-User data is never touched: .venv, data, models, outputs, wheelhouse, .git.
+User data is never touched: runtime (bundled Python), data, models, outputs, wheelhouse, .git.
 If requirements.txt changed, launcher.py installs the new packages on the
 next start (it compares a hash), so a restart completes the update.
 """
@@ -23,7 +23,7 @@ from .config import ROOT
 
 ABOUT = json.loads((ROOT / "quantstudio" / "about.json").read_text(encoding="utf-8"))
 VERSION_FILE = ROOT / "data" / "version.json"
-PROTECTED = {".venv", "venv", "data", "models", "outputs", "wheelhouse", ".git", "__pycache__"}
+PROTECTED = {"runtime", ".venv", "venv", "data", "models", "outputs", "wheelhouse", ".git", "__pycache__"}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 

@@ -42,7 +42,7 @@ It runs on **CPU only**, an **NVIDIA GPU** (CUDA), an **AMD GPU** (ROCm, Linux) 
 
 ## Install and launch
 
-You need **Python 3.10 – 3.13** (3.12 recommended) from https://www.python.org/downloads/.
+**Nothing needs to be installed first, not even Python.** The app brings its own portable Python 3.12 (a *python-build-standalone* build) into `runtime/python`. It doesn't use your system Python and it doesn't create a `.venv`.
 
 | OS | First launch | After that |
 |----|--------------|------------|
@@ -52,6 +52,9 @@ You need **Python 3.10 – 3.13** (3.12 recommended) from https://www.python.org
 
 ### What happens on the first launch
 
+0. **Portable Python.** The start script downloads the pinned Python build for your OS and CPU (about 30 MB) and checks its
+   SHA-256 against `runtime.lock`. If the checksum doesn't match, it refuses to continue. It then unpacks the build into `runtime/python`.
+   Windows uses PowerShell for this; Linux and macOS use `curl` or `wget`.
 1. **System check.** `launcher.py` detects your hardware and prints a summary, for example:
    ```
    OS      : Windows 10 (AMD64)
@@ -60,7 +63,7 @@ You need **Python 3.10 – 3.13** (3.12 recommended) from https://www.python.org
    GPU     : NVIDIA GeForce RTX 4070 (12.0 GB)  [driver CUDA 13.0]
    * GPU with 12.0 GB VRAM: INT8 for quality, INT4 for the largest models.
    ```
-2. **Matching dependencies.** It creates `.venv` and installs the PyTorch build for your hardware:
+2. **Matching dependencies.** It installs the PyTorch build for your hardware into the bundled Python:
 
    | Hardware | PyTorch build |
    |----------|---------------|
@@ -72,16 +75,17 @@ You need **Python 3.10 – 3.13** (3.12 recommended) from https://www.python.org
    It then installs `requirements.txt`. That's roughly 3 GB, downloaded once.
 3. **Shortcuts.** It creates the app shortcut and opens the app window.
 
-**Every later launch** repeats the system check, then reads `.venv/quantstudio-install.json` and
+**Every later launch** repeats the system check, then reads `runtime/quantstudio-install.json` and
 starts. It runs **no pip and makes no network calls**.
 
 ### Launcher options
 ```bash
-python launcher.py --browser               # open in the web browser instead of a window
-python launcher.py --reinstall             # wipe .venv and reinstall for this machine (e.g. new GPU)
-python launcher.py --shortcut              # recreate the desktop shortcut
-python launcher.py --build-offline-bundle  # save all wheels to wheelhouse/ (see below)
-python app.py --server --port 8000         # server only, use from another browser
+start.bat --browser                # open in the web browser instead of a window   (./start.sh on Linux / macOS)
+start.bat --reinstall              # re-detect hardware and reinstall PyTorch + packages (e.g. new GPU)
+start.bat --reset-python           # delete runtime/ and set up the portable Python again
+start.bat --shortcut               # recreate the desktop shortcut
+start.bat --build-offline-bundle   # save Python + all wheels to wheelhouse/ (see below)
+start.bat --server --port 8000     # server only, use from another browser
 ```
 
 ## Menus, config files and updates
@@ -144,8 +148,8 @@ it uses the next free port. To use a specific IP or port, open **Settings → Ne
 The setting is saved in `data/settings.json`. For servers and services you can override it without the UI:
 
 ```bash
-python app.py --server --host 0.0.0.0 --port 8080        # command line (highest priority)
-QS_HOST=0.0.0.0 QS_PORT=8080 python app.py --server     # environment variables
+start.bat --server --host 0.0.0.0 --port 8080            # command line (highest priority)
+QS_HOST=0.0.0.0 QS_PORT=8080 ./start.sh --server         # environment variables
 ```
 
 Priority: `--host/--port` > `QS_HOST`/`QS_PORT` > Settings page > default.
@@ -161,7 +165,8 @@ Priority: `--host/--port` > `QS_HOST`/`QS_PORT` > Settings page > default.
   Set `QS_OFFLINE=1` to force offline mode.
 - **Install on a computer with no internet.** On a connected machine with the same OS and Python
   version:
-  1. Run `python launcher.py --build-offline-bundle`. This saves every wheel to `wheelhouse/<os>-<arch>-pyXY/`.
+  1. Run `start.bat --build-offline-bundle` (or `./start.sh --build-offline-bundle`). This saves the portable Python
+     *and* every wheel to `wheelhouse/<os>-<arch>/`.
   2. Copy the whole project folder to the offline machine.
   3. Run the launcher there. It installs with `pip --no-index` from the bundle, with no internet needed.
 - Models downloaded once stay in `models/` and can be reused offline through **Local Path**.
@@ -200,8 +205,11 @@ On CPU, quanto's INT4 rebuilds the full weights on every step. That makes it the
 ## Project structure
 
 ```
-start.bat                  Windows launcher (finds Python 3.10-3.13, runs launcher.py)
+start.bat                  Windows launcher (sets up runtime/python, runs launcher.py)
 start.sh / start.command   Linux / macOS launchers
+tools/bootstrap.ps1        Windows: download + verify + unpack the portable Python
+runtime.lock               pinned portable-Python release and SHA-256 per platform
+runtime/python/            the bundled Python + installed packages (git-ignored)
 launcher.py                system check, hardware-matched install, offline bundle, shortcuts
 app.py                     starts the server + native window (or --browser / --server)
 requirements.txt
@@ -236,11 +244,13 @@ and WKWebView on macOS. On Linux it uses Qt WebEngine through the `pywebview[qt]
 - **Gated model / 401 error**: accept the model's licence on huggingface.co, then save your token in **Settings**.
 - **Out of memory**: the model is loaded in 16-bit before quantising, so it needs about 2 GB of RAM per billion parameters. Use the size filter to find smaller models.
 - **Model not loading in chat**: only *causal LM* (text-generation) models are supported. Vision, encoder and pre-quantised GGUF/AWQ/GPTQ repos are not.
-- **Port in use**: the app picks the next free port automatically. You can also run `python app.py --port 8000`.
+- **Port in use**: the app picks the next free port automatically. You can also run `start.bat --port 8000`.
 - **No window appears on Linux**: Qt needs a few system libraries. Run `sudo apt install libxcb-cursor0 libegl1 libxkbcommon-x11-0`.
   Without them the app falls back to opening your web browser.
 - **Windows: window doesn't open**: install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-- **Changed GPU or driver**: run `python launcher.py --reinstall` once while online.
+- **Changed GPU or driver**: run `start.bat --reinstall` (or `./start.sh --reinstall`) once while online.
+- **Upgrading from an older version that used `.venv`**: that folder is no longer used. Delete it to free several GB.
+- **Broken Python runtime**: run `start.bat --reset-python` to download and set it up again.
 - **Logs**: `data/launcher.log` (setup) and `data/app.log` (when started from the shortcut).
 
 ## License

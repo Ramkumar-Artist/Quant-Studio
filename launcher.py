@@ -2,18 +2,22 @@
 Quant Studio launcher - checks the system, installs the right dependencies
 once, then starts the desktop app. Standard library only.
 
-    python launcher.py                      # check spec -> install if needed -> open app window
-    python launcher.py --browser            # open in the web browser instead of a window
-    python launcher.py --reinstall          # wipe .venv and install again for this machine
-    python launcher.py --build-offline-bundle   # save every wheel to wheelhouse/ for offline installs
-    python launcher.py --shortcut           # (re)create the desktop / start-menu shortcut
+The app runs on its own portable Python in runtime/python (put there by
+start.bat / start.sh, pinned in runtime.lock) - no system Python, no .venv.
+
+    start.bat | ./start.sh                  # check spec -> install if needed -> open app window
+    ... --browser                           # open in the web browser instead of a window
+    ... --reinstall                         # re-detect hardware, reinstall PyTorch + packages
+    ... --build-offline-bundle              # save Python + every wheel to wheelhouse/ for offline installs
+    ... --shortcut                          # (re)create the desktop / start-menu shortcut
 
 First run (online): picks the PyTorch build that matches the hardware
-(NVIDIA CUDA / AMD ROCm / Apple MPS / CPU), installs it into .venv together
-with requirements.txt and records the result in .venv/quantstudio-install.json.
+(NVIDIA CUDA / AMD ROCm / Apple MPS / CPU), installs it into runtime/python
+together with requirements.txt and records the result in
+runtime/quantstudio-install.json.
 
 Every later run: only reads that file - no pip, no internet. If a
-wheelhouse/<platform>/ bundle exists the first install is done fully offline.
+wheelhouse/<os>-<arch>/ bundle exists the first install is done fully offline.
 """
 
 import argparse
@@ -25,11 +29,12 @@ import platform
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VENV = ROOT / ".venv"
-MARKER = VENV / "quantstudio-install.json"
+RUNTIME = ROOT / "runtime"
+MARKER = RUNTIME / "quantstudio-install.json"
 WHEELHOUSE = ROOT / "wheelhouse"
 LOG_FILE = ROOT / "data" / "launcher.log"
 IS_WIN = platform.system() == "Windows"
@@ -50,10 +55,34 @@ def log(msg=""):
         f.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S}  {line}\n")
 
 
-def venv_python(windowed=False):
+def runtime_python(windowed=False):
+    """The bundled portable Python (runtime/python)."""
     if IS_WIN:
-        return VENV / "Scripts" / ("pythonw.exe" if windowed else "python.exe")
-    return VENV / "bin" / "python"
+        return RUNTIME / "python" / ("pythonw.exe" if windowed else "python.exe")
+    return RUNTIME / "python" / "bin" / "python3"
+
+
+def read_lock():
+    lock = {}
+    for line in (ROOT / "runtime.lock").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            lock[k.strip()] = v.strip()
+    return lock
+
+
+def ensure_runtime():
+    """Make sure we run on the bundled Python; re-launch under it if needed."""
+    py = runtime_python()
+    if not py.exists():
+        starter = "start.bat" if IS_WIN else "./start.sh"
+        raise SystemExit(f"[setup] The portable Python is missing ({py}).\n"
+                         f"        Start the app with {starter} - it sets up runtime/python first.")
+    home = (RUNTIME / "python").resolve()
+    if home not in Path(sys.executable).resolve().parents:
+        # Started with some other Python: hand over to the bundled one
+        windowed = IS_WIN and sys.stdout is None
+        sys.exit(subprocess.call([str(runtime_python(windowed)), str(ROOT / "launcher.py"), *sys.argv[1:]]))
 
 
 def run(cmd, quiet=False):
@@ -67,7 +96,7 @@ def run(cmd, quiet=False):
 
 
 def pip(*args):
-    return run([venv_python(), "-m", "pip", *args, "--disable-pip-version-check"])
+    return run([runtime_python(), "-m", "pip", *args, "--disable-pip-version-check"])
 
 
 def req_hash():
@@ -75,7 +104,8 @@ def req_hash():
 
 
 def bundle_tag():
-    return f"{platform.system().lower()}-{platform.machine().lower()}-py{sys.version_info[0]}{sys.version_info[1]}"
+    # Matches the folder names start.bat / start.sh look for (the Python version is pinned)
+    return f"{platform.system().lower()}-{platform.machine().lower()}"
 
 
 def read_marker():
@@ -86,12 +116,12 @@ def read_marker():
 
 
 def probe_torch():
-    """Ask the venv which torch it has and whether an accelerator works."""
+    """Ask the runtime which torch it has and whether an accelerator works."""
     code = ("import json,torch;mps=getattr(torch.backends,'mps',None);"
             "print(json.dumps({'version':torch.__version__,'cuda':torch.cuda.is_available(),"
             "'mps':bool(mps and mps.is_available())}))")
     try:
-        out = subprocess.run([str(venv_python()), "-c", code], capture_output=True, text=True,
+        out = subprocess.run([str(runtime_python()), "-c", code], capture_output=True, text=True,
                              timeout=180, creationflags=NO_WINDOW)
         return json.loads(out.stdout.strip().splitlines()[-1])
     except Exception:  # noqa: BLE001
@@ -99,13 +129,13 @@ def probe_torch():
 
 
 # ------------------------------------------------------------------ install
-def create_venv():
-    if venv_python().exists():
-        return
-    log(f"[setup] Creating virtual environment with Python {platform.python_version()} ...")
-    if run([sys.executable, "-m", "venv", str(VENV)]) != 0:
-        raise SystemExit("[setup] Could not create .venv - is the Python 'venv' module installed?"
-                         " (Debian/Ubuntu: sudo apt install python3-venv)")
+def ensure_pip():
+    ok = subprocess.run([str(runtime_python()), "-m", "pip", "--version"], capture_output=True,
+                        creationflags=NO_WINDOW).returncode == 0
+    if not ok:
+        log("[setup] Adding pip to the portable Python ...")
+        if run([runtime_python(), "-m", "ensurepip", "--upgrade"]) != 0:
+            raise SystemExit("[setup] Could not set up pip in runtime/python")
 
 
 def install_torch_online(spec):
@@ -129,7 +159,7 @@ def install_torch_online(spec):
 
 
 def install(spec, online):
-    create_venv()
+    ensure_pip()
     bundle = WHEELHOUSE / bundle_tag()
     if (bundle / "bundle.json").exists():
         meta = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
@@ -152,6 +182,7 @@ def install(spec, online):
     marker = {
         "installed": datetime.datetime.now().isoformat(timespec="seconds"),
         "python": platform.python_version(),
+        "python_runtime": str(runtime_python()),
         "os": spec["os"], "arch": spec["arch"],
         "accelerator": spec["accelerator"],
         "torch_tag": tag,
@@ -166,10 +197,28 @@ def install(spec, online):
     return marker
 
 
+def python_archive_info():
+    """Name, URL and pinned SHA-256 of this machine's portable Python build."""
+    lock = read_lock()
+    arch = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}[platform.machine().lower()]
+    os_tag = {"Windows": "pc-windows-msvc", "Linux": "unknown-linux-gnu", "Darwin": "apple-darwin"}[platform.system()]
+    triple = f"{arch}-{os_tag}"
+    name = f"cpython-{lock['python']}+{lock['release']}-{triple}-install_only.tar.gz"
+    url = f"{lock['base_url']}/{lock['release']}/{name.replace('+', '%2B')}"
+    return name, url, lock[triple]
+
+
 def build_offline_bundle(marker):
-    """Download every wheel needed on this platform into wheelhouse/<tag>/."""
+    """Save the portable Python and every wheel for this platform into wheelhouse/<os>-<arch>/."""
     out = WHEELHOUSE / bundle_tag()
     out.mkdir(parents=True, exist_ok=True)
+    name, url, sha = python_archive_info()
+    target = out / "python-runtime.tar.gz"
+    log(f"[bundle] Downloading portable Python {name}")
+    urllib.request.urlretrieve(url, target)
+    if hashlib.sha256(target.read_bytes()).hexdigest() != sha:
+        target.unlink()
+        raise SystemExit("[bundle] Python archive checksum mismatch - refusing to bundle it")
     tag = marker["torch_tag"]
     index = None if tag == "default" else sysspec.TORCH_INDEX.format(tag=tag)
     log(f"[bundle] Downloading wheels for {bundle_tag()} (torch {tag}) into {out}")
@@ -179,8 +228,8 @@ def build_offline_bundle(marker):
         raise SystemExit("[bundle] requirements download failed")
     (out / "bundle.json").write_text(json.dumps({"torch_tag": tag, "created": marker["installed"]}), encoding="utf-8")
     size = sum(p.stat().st_size for p in out.iterdir()) / 1e9
-    log(f"[bundle] Done: {size:.1f} GB. Copy the whole project folder (with wheelhouse/) to an offline machine"
-        f" with the same OS / Python {sys.version_info[0]}.{sys.version_info[1]} and run the launcher.")
+    log(f"[bundle] Done: {size:.1f} GB. Copy the project folder (with wheelhouse/, without runtime/) to an"
+        f" offline {platform.system()} {platform.machine()} machine and run the start script - no internet needed.")
 
 
 # ------------------------------------------------------------------ shortcuts
@@ -196,7 +245,7 @@ def create_shortcut():
                     continue
                 lnk = folder / "Quant Studio.lnk"
                 ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
-                      f"$s.TargetPath='{venv_python(windowed=True)}';$s.Arguments='\"{ROOT / 'launcher.py'}\"';"
+                      f"$s.TargetPath='{runtime_python(windowed=True)}';$s.Arguments='\"{ROOT / 'launcher.py'}\"';"
                       f"$s.WorkingDirectory='{ROOT}';$s.IconLocation='{icon_ico}';"
                       "$s.Description='Quant Studio - AI model quantization';$s.Save()")
                 subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True,
@@ -205,7 +254,7 @@ def create_shortcut():
         elif system == "Linux":
             entry = ("[Desktop Entry]\nType=Application\nName=Quant Studio\n"
                      "Comment=Quantize AI models and chat with them\n"
-                     f'Exec="{venv_python()}" "{ROOT / "launcher.py"}"\nPath={ROOT}\n'
+                     f'Exec="{runtime_python()}" "{ROOT / "launcher.py"}"\nPath={ROOT}\n'
                      f"Icon={icon_png}\nTerminal=false\nCategories=Development;Science;\n")
             apps = Path.home() / ".local" / "share" / "applications"
             apps.mkdir(parents=True, exist_ok=True)
@@ -221,7 +270,7 @@ def create_shortcut():
             (app / "MacOS").mkdir(parents=True, exist_ok=True)
             (app / "Resources").mkdir(parents=True, exist_ok=True)
             exe = app / "MacOS" / "QuantStudio"
-            exe.write_text(f'#!/bin/bash\ncd "{ROOT}"\nexec "{venv_python()}" "{ROOT / "launcher.py"}"\n')
+            exe.write_text(f'#!/bin/bash\ncd "{ROOT}"\nexec "{runtime_python()}" "{ROOT / "launcher.py"}"\n')
             exe.chmod(0o755)
             shutil.copy(ROOT / "assets" / "icon.icns", app / "Resources" / "icon.icns")
             (app / "Info.plist").write_text(
@@ -240,13 +289,15 @@ def create_shortcut():
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser(description="Quant Studio launcher")
-    ap.add_argument("--reinstall", action="store_true", help="delete .venv and install again")
+    ap.add_argument("--reinstall", action="store_true", help="re-detect hardware and reinstall packages")
+    ap.add_argument("--reset-python", action="store_true", help=argparse.SUPPRESS)  # handled by the start scripts
     ap.add_argument("--build-offline-bundle", action="store_true")
     ap.add_argument("--shortcut", action="store_true", help="create desktop / start-menu shortcut")
     ap.add_argument("--no-shortcut", action="store_true")
     ap.add_argument("--setup-only", action="store_true", help="install but don't start the app")
     args, app_args = ap.parse_known_args()
 
+    ensure_runtime()
     log("=" * 60)
     log(" Quant Studio - system check")
     log("=" * 60)
@@ -255,14 +306,16 @@ def main():
         log(" " + line)
     for note in sysspec.recommend(spec)["notes"]:
         log(" * " + note)
-    if not spec["python_ok"]:
-        log(" ! Python 3.10 - 3.13 is recommended; PyTorch wheels may be missing for this version.")
+    log(f" Python  : bundled {platform.python_version()} ({runtime_python().parent})")
+    if (ROOT / ".venv").exists():
+        log(" * The old .venv folder is no longer used - you can delete it to free disk space.")
 
-    if args.reinstall and VENV.exists():
-        log("[setup] Removing old .venv ...")
-        shutil.rmtree(VENV, ignore_errors=True)
+    if args.reinstall and MARKER.exists():
+        log("[setup] Reinstalling packages for this machine ...")
+        pip("uninstall", "-y", "torch")
+        MARKER.unlink()
 
-    marker = read_marker() if venv_python().exists() else None
+    marker = read_marker()
     first_install = marker is None
     online = None
     if first_install:
@@ -295,7 +348,7 @@ def main():
     windowed = IS_WIN and sys.stdout is None          # started from the shortcut (pythonw)
     env = dict(os.environ, QS_LAUNCHER="1")
     log("[app] Starting Quant Studio ...")
-    cmd = [str(venv_python(windowed)), str(ROOT / "app.py"), *app_args]
+    cmd = [str(runtime_python(windowed)), str(ROOT / "app.py"), *app_args]
     if windowed:
         return subprocess.call(cmd, env=env, cwd=ROOT, creationflags=NO_WINDOW)
     return subprocess.call(cmd, env=env, cwd=ROOT)

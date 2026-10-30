@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 .venv/
+
+# Bundled portable Python + installed packages (created on first run)
+runtime/
 venv/
 env/
 
