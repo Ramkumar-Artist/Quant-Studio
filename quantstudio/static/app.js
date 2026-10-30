@@ -150,9 +150,9 @@ function initQuantize() {
   $("#hub-size").onchange = () => { state.maxParams = +$("#hub-size").value; loadHub(); };
   $("#hub-select").onchange = onHubPick;
   $("#btn-check-url").onclick = checkUrl;
-  $("#hf-url").onkeydown = (e) => e.key === "Enter" && checkUrl();
+  $("#hf-url").onkeydown = (e) => { if (e.key === "Enter") checkUrl(); };
   $("#btn-check-local").onclick = checkLocal;
-  $("#local-path").onkeydown = (e) => e.key === "Enter" && checkLocal();
+  $("#local-path").onkeydown = (e) => { if (e.key === "Enter") checkLocal(); };
   $("#local-select").onchange = () => {
     if ($("#local-select").value) { $("#local-path").value = $("#local-select").value; checkLocal(); }
   };
@@ -207,7 +207,7 @@ function updateEstimate() {
 
 function updateOutputName() {
   if (!state.selected) return;
-  const base = state.selected.source.replace(/\\/g, "/").replace(/\/$/, "").split("/").pop().replace("__", "-");
+  const base = state.selected.source.replace(/\\/g, "/").replace(/\/$/, "").split("/").pop().split("__").pop();
   const tag = state.method === "fp16" ? $("#half-dtype").value : state.method;
   $("#output-name").placeholder = `${base}-${tag}`;
 }
@@ -490,7 +490,7 @@ function renderMarkdown(src) {
       const lines = block.split("\n");
       const inline = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
       if (lines.every((l) => /^\s*[-*] /.test(l))) return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*[-*] /, ""))}</li>`).join("")}</ul>`;
-      if (lines.every((l) => /^\s*\d+[.)] /.test(l))) return `<ol>${lines.map((l) => `<li>${inline(l.replace(/^\s*\d+[.)] /, ""))}</li>`).join("")}</ol>`;
+      if (lines.every((l) => /^\s*\d+[.)] /.test(l))) return `<ol start="${parseInt(lines[0], 10)}">${lines.map((l) => `<li>${inline(l.replace(/^\s*\d+[.)] /, ""))}</li>`).join("")}</ol>`;
       const h = block.match(/^(#{1,4}) (.*)$/);
       if (h && lines.length === 1) return `<p><b>${inline(h[2])}</b></p>`;
       return `<p>${lines.map(inline).join("<br>")}</p>`;

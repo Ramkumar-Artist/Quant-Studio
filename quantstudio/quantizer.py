@@ -69,6 +69,7 @@ def free_memory():
 
 def default_output_name(source_name, method, half_dtype="bf16"):
     base = source_name.replace("\\", "/").rstrip("/").split("/")[-1]
+    base = base.split("__")[-1]  # models/<org>__<name> download folders
     tag = half_dtype if method == "fp16" else method
     return f"{base}-{tag}"
 
