@@ -21,12 +21,13 @@ It runs on **CPU only**, an **NVIDIA GPU** (CUDA), an **AMD GPU** (ROCm, Linux) 
 | **Model source** (choose one of 3) | **HF List**: browse Hugging Face text-generation models sorted by *Most Downloaded*, *Trending* or *Newest*, with search and a size filter. **HF URL**: paste `https://huggingface.co/org/model` or `org/model`. **Local Path**: point at a model folder that is already downloaded. |
 | **Download** | Hub models are downloaded into `models/`, with only the weights and tokenizer files and a progress bar. A model that is already downloaded is reused. |
 | **Quantization** (4 methods) | FP32, FP16 / BF16, INT8 and INT4. See the table below. |
+| **Output path** | Save to any folder (Output Path field below Output Name). See [Output path](#output-path). |
 | **Target** | CPU, CUDA GPU or Apple MPS, detected automatically. The recommended method and device for your machine are pre-selected. |
 | **Desktop app** | Opens in its own native window, with Desktop and Start-menu shortcuts. A **Browser window** button (bottom left) opens the same app in your web browser. Local Path has a native **Browse…** folder picker. |
 | **System check** | Every launch detects the OS, CPU, RAM, disk, Python and GPU. The dashboard shows the installed PyTorch build and how large a model this machine can handle. |
 | **Offline** | After the one-time install, no downloads happen. With no internet the app switches to offline mode, and local and already-downloaded models keep working. |
 | **Live job view** | Stage pipeline (Resolve, Download, Load, Quantize, Save, Verify), progress bar and log console. |
-| **Neural Network Processing (NNP) grid** | A panel on the right of the Dashboard and New Job pages, styled like a contribution graph. Squares turn green in random order as the job progresses, twinkle while it works, and all turn green when it finishes. See [Activity indicator](#activity-indicator). |
+| **Neural Network Processing (NNP) grid** | A panel on the right of the Dashboard and New Job pages, styled like a contribution graph. Squares turn green in random order as the job progresses, getting brighter as it goes, twinkle while it works, and all turn bright green when it finishes. Errors, warnings and skips each mark their own red square, with details on hover, and turn green when resolved. See [Activity indicator](#activity-indicator). |
 | **Result report** | Parameter count, FP32 size, size on disk before and after, reduction factor, time taken, and the answer and speed for a test prompt. |
 | **Chat Test** | A ChatGPT-style chat with any quantized model, or with the original model for comparison. **Layout:** a chat history column with New chat and search (chats are saved in `data/chats/`), a start screen with suggestion cards, and a centered thread. **Replies** stream in, with Copy and Regenerate buttons under each one and code blocks with a Copy button. **Composer:** a rounded box with a model picker, a **Settings** popover (system prompt, temperature, top-p, max tokens, repetition penalty) and a send/stop button. Each reply shows the model, tokens/sec and time to first token. |
 | **Models page** | Lists every quantized model, with buttons to open it in chat or delete it. |
@@ -97,16 +98,45 @@ styled like a GitHub contribution graph. It shows the running quantization job, 
 | Job state | What the grid does |
 |-----------|--------------------|
 | **Idle** | All squares are dark. The panel reads *Idle* and *Waiting for a quantization job*. |
-| **Running** | Squares light up in a **random order**. The share of lit squares matches the job's progress, so 45% lights about 45% of the squares. Each lit square gets one of four greens (`#0e4429`, `#006d32`, `#26a641`, `#39d353`). While the job runs, the grid **keeps animating**: empty squares flash briefly and lit squares change shade, so you can see work is happening even during a long download or load. The panel also shows the output name, the percentage and the current step. |
-| **Finished** | The remaining squares fill in quickly in random order until **every square is green**. The panel reads *100%* and *All steps complete*. |
-| **Failed / cancelled** | The animation stops. Lit squares turn dark red if the job failed. |
+| **Running** | Squares light up in a **random order**. The share of lit squares matches the job's progress. **The colour follows progress**, using the legend from *Less* to *More*: early squares use the dark *Less* green `#0e4429`, and as the job advances, new and re-tinted squares move through `#006d32` and `#26a641` towards the bright *More* green `#39d353`. The grid **keeps animating** while the job runs (empty squares flash, lit squares re-tint), so you can see work is happening even during a long download or load. |
+| **Finished** | The remaining squares fill in, and **every square turns the bright *More* green**. The panel reads *100%* and *All steps complete*. |
+| **Failed / cancelled** | The animation stops. The failure is shown as a red issue square (see below) that stays red. |
+
+### Issue squares (errors, warnings, skips)
+
+Every issue reported during a job claims **its own random square** and turns it **red**. A second issue picks a different square,
+and so on. **Hover a red square** to see the details: type (Error / Warning / Skipped), stage, time and the full message.
+
+When the job reports that the issue has **resolved itself**, the square turns back to the current process green (with a thin outline,
+so you can still hover it). The tooltip then shows how it was resolved. Real errors stay red and the tooltip says *Not resolved*.
+Below the grid, a line summarises the issues, for example *4 issues · 4 resolved*. It is orange while any issue is open and green once all are resolved.
+
+| Issue | Shown as | Resolves to green when |
+|-------|----------|------------------------|
+| Download skipped (Local Path source) | Skipped | immediately, after a short red flash: the model is already on disk |
+| Verify skipped (no test prompt) | Skipped | immediately: there is no prompt to run |
+| GPU / MPS not available | Warning | the job falls back to the CPU |
+| No C++ compiler for quanto INT4 | Warning | the built-in pure-PyTorch kernel is used instead |
+| Library warnings (transformers, huggingface_hub, accelerate, Python warnings) | Warning | the job still finishes, so they were non-fatal |
+| Exceptions (model not found, out of memory, …) and cancel | Error | never, so the square stays red |
 
 Each new job gets a new random fill pattern. The grid resizes to fit the window, and is hidden on narrow
 windows (under 1100 px) so it doesn't squeeze the form.
 
-| Running (Dashboard) | Finished (New Job) |
-|---|---|
-| ![Activity grid while running](docs/activity-dashboard.png) | ![Activity grid when finished](docs/activity-done.png) |
+| Running, with an issue hovered | Finished, all *More* green | Failed job |
+|---|---|---|
+| ![Issue square tooltip](docs/activity-issue.png) | ![All squares green](docs/activity-done.png) | ![Error square stays red](docs/activity-error.png) |
+
+## Output path
+
+Below **Output Name**, the **Save** card has an **Output Path** field. Leave it empty to save into the app's `outputs/` folder,
+or enter any folder (or use **Browse…** in the desktop app). The line underneath shows the final location live, for example
+`Saved to D:\models\quantized\Qwen2.5-0.5B-Instruct-int4\`.
+
+- The folder is created if needed and checked for write access before the job starts. Folders inside `models/` are refused.
+- Models saved to a custom path are remembered in `data/output_index.json`. They still appear on the **Models** page,
+  with their full path, and in the **Chat** model picker. Delete removes them from disk and from the list.
+- The Output Path is remembered between launches and is included in exported config files (**File › Save Config…**).
 
 ## Menus, config files and updates
 

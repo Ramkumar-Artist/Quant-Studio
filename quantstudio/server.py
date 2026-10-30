@@ -9,6 +9,7 @@ import subprocess
 import sys
 import webbrowser
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import urlparse
 
 import psutil
@@ -20,9 +21,9 @@ from pydantic import BaseModel
 
 from . import __version__, desktop, hf_catalog, netconfig, sysspec, updater
 from .chat import engine
-from .config import MODELS_DIR, OUTPUTS_DIR, ROOT, STATIC_DIR
+from .config import META_FILE, MODELS_DIR, OUTPUTS_DIR, ROOT, STATIC_DIR
 from .jobs import STAGES, manager
-from .quantizer import METHODS, default_output_name, list_outputs
+from .quantizer import METHODS, default_output_name, is_known_output, list_outputs, unregister_output
 
 app = FastAPI(title="Quant Studio", version=__version__)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -109,7 +110,7 @@ def set_network(body: NetworkIn):
 
 # ---------------------------------------------------------------- UI preferences
 UI_DEFAULTS = {
-    "job": {"source_type": "list", "source": "", "method": "", "device": "", "half_dtype": "bf16",
+    "job": {"source_type": "list", "source": "", "method": "", "device": "", "half_dtype": "bf16", "output_dir": "",
             "verify": True, "test_prompt": "What is model quantization? Answer in 2 sentences."},
     "chat": {"system_prompt": "You are a helpful assistant.", "temperature": 0.7, "top_p": 0.9,
              "max_new_tokens": 512, "repetition_penalty": 1.1},
@@ -453,7 +454,36 @@ class JobIn(BaseModel):
     device: str = "cpu"
     half_dtype: str = "bf16"
     output_name: str = ""
+    output_dir: str = ""        # empty = the app's outputs/ folder
     test_prompt: str = ""
+
+
+def check_output_dir(value):
+    """Validate a custom Output folder: absolute (or relative to the app), creatable and writable."""
+    value = (value or "").strip().strip('"')
+    if not value:
+        return ""
+    p = Path(value).expanduser()
+    if not p.is_absolute():
+        p = ROOT / p
+    p = p.resolve()
+    if p.exists() and not p.is_dir():
+        raise HTTPException(400, f"Output folder is a file, not a folder: {p}")
+    if MODELS_DIR.resolve() in [p, *p.parents]:
+        raise HTTPException(400, "Choose an output folder outside the models/ download folder")
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        probe = p / ".quantstudio-write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as e:
+        raise HTTPException(400, f"Cannot write to output folder {p}: {e.strerror or e}")
+    return str(p)
+
+
+@app.get("/api/output-dir/check")
+def output_dir_check(path: str):
+    return {"path": check_output_dir(path) or str(OUTPUTS_DIR)}
 
 
 @app.post("/api/jobs")
@@ -470,6 +500,7 @@ def create_job(body: JobIn):
         src = body.source if body.source_type == "local" else hf_catalog.parse_repo_id(body.source)
         params["output_name"] = default_output_name(src, body.method, body.half_dtype)
     params["output_name"] = "".join(c for c in params["output_name"] if c.isalnum() or c in "-_.")
+    params["output_dir"] = check_output_dir(body.output_dir)
     job = manager.submit(params, load_settings())
     return job.to_dict()
 
@@ -504,13 +535,15 @@ def outputs():
 
 
 @app.delete("/api/outputs/{name}")
-def delete_output(name: str):
-    target = (OUTPUTS_DIR / name).resolve()
-    if target.parent != OUTPUTS_DIR.resolve() or not target.is_dir():
+def delete_output(name: str, path: str = ""):
+    """Delete outputs/<name>, or a custom-location output given by its full path."""
+    target = Path(path).resolve() if path else (OUTPUTS_DIR / name).resolve()
+    if not target.is_dir() or not is_known_output(target) or not (target / META_FILE).exists():
         raise HTTPException(404, "Not found")
-    if engine.meta and engine.meta.get("name") == name:
+    if engine.meta and engine.meta.get("name") == target.name:
         engine.unload()
     shutil.rmtree(target)
+    unregister_output(target)
     return {"ok": True}
 
 

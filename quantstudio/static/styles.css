@@ -381,7 +381,6 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .rail-grid i.l2, .rail-legend .l2 { background: #006d32; }
 .rail-grid i.l3, .rail-legend .l3 { background: #26a641; }
 .rail-grid i.l4, .rail-legend .l4 { background: #39d353; }
-.rail.is-error .rail-grid i[class*="l"] { background: #5c1d1d; }
 .rail-foot { display: flex; flex-direction: column; gap: 8px; }
 .rail-stage { font-size: 11.5px; color: var(--muted); line-height: 1.4; min-height: 2.8em; }
 .rail-legend { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
@@ -395,3 +394,19 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .rail-head .rail-job { flex: 1; min-width: 0; }
 /* long step messages (file paths) stay at two lines */
 .rail-stage, #side-job-msg { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+
+/* NNP issue squares + tooltip */
+.rail-grid i.iss { background: #da3633; box-shadow: 0 0 6px #f8514988; cursor: help; }
+.rail-grid i.iss-ok { cursor: help; box-shadow: inset 0 0 0 1px #ffffff55; }
+.rail-issues { font-size: 11.5px; color: #f0883e; line-height: 1.4; }
+.rail-issues:empty { display: none; }
+.act-tip { position: fixed; z-index: 60; display: none; width: 280px; background: #1c1c21; border: 1px solid #34343c; border-radius: 10px;
+  padding: 10px 12px; font-size: 12.5px; box-shadow: 0 12px 30px #000b; pointer-events: none; }
+.act-tip-head { font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+.act-tip-head span { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.act-tip-head.bad { color: #f85149; }
+.act-tip-head.ok { color: #39d353; }
+.act-tip-msg { color: var(--text); word-break: break-word; line-height: 1.45; }
+.act-tip-res { margin-top: 8px; color: #7ee787; line-height: 1.4; }
+.act-tip-open { margin-top: 8px; color: #f85149; }
+.rail-issues.ok { color: #7ee787; }

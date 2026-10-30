@@ -53,7 +53,7 @@ function collectPrefs() {
     job: {
       source_type: state.src,
       source: state.src === "url" ? $("#hf-url").value.trim() : state.src === "local" ? $("#local-path").value.trim() : "",
-      method: state.method, device: $("#device").value, half_dtype: $("#half-dtype").value,
+      method: state.method, device: $("#device").value, half_dtype: $("#half-dtype").value, output_dir: $("#output-dir").value.trim(),
       verify: $("#verify-on").checked, test_prompt: $("#test-prompt").value,
     },
     chat: {
@@ -79,6 +79,7 @@ function applyPrefs(p) {
   if (j.source_type === "local" && j.source) { $("#local-path").value = j.source; checkLocal(); }
   if (j.device && [...$("#device").options].some((o) => o.value === j.device)) $("#device").value = j.device;
   if (j.half_dtype) $("#half-dtype").value = j.half_dtype;
+  if (typeof j.output_dir === "string") { $("#output-dir").value = j.output_dir; updateOutputName(); }
   if (j.method && state.methods[j.method]) selectMethod(j.method);
   if (typeof j.verify === "boolean") { $("#verify-on").checked = j.verify; $("#test-prompt").disabled = !j.verify; }
   if (j.test_prompt) $("#test-prompt").value = j.test_prompt;
@@ -91,7 +92,7 @@ function applyPrefs(p) {
 }
 
 function watchPrefs() {
-  ["#method", "#device", "#half-dtype", "#verify-on", "#test-prompt", "#hf-url", "#local-path",
+  ["#method", "#device", "#half-dtype", "#output-dir", "#output-name", "#verify-on", "#test-prompt", "#hf-url", "#local-path",
    "#sys-prompt", "#temp", "#topp", "#maxtok", "#rep"].forEach((sel) => {
     $(sel).addEventListener("change", savePrefs);
     $(sel).addEventListener("input", savePrefs);

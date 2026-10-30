@@ -192,7 +192,14 @@ function initQuantize() {
       const { path } = await api("/api/pick-folder", { method: "POST" });
       if (path) { $("#local-path").value = path; checkLocal(); }
     };
+    $("#btn-browse-out").classList.remove("hidden");
+    $("#btn-browse-out").onclick = async () => {
+      const { path } = await api("/api/pick-folder", { method: "POST" });
+      if (path) { $("#output-dir").value = path; updateOutputName(); $("#output-dir").dispatchEvent(new Event("change")); }
+    };
   }
+  $("#output-name").oninput = updateOutputName;
+  $("#output-dir").oninput = updateOutputName;
   if (!s.online) {
     // Offline: Hugging Face is unreachable, start on the Local Path tab
     $('#src-seg button[data-src="local"]').click();
@@ -241,10 +248,16 @@ function updateEstimate() {
 }
 
 function updateOutputName() {
-  if (!state.selected) return;
-  const base = state.selected.source.replace(/\\/g, "/").replace(/\/$/, "").split("/").pop().split("__").pop();
-  const tag = state.method === "fp16" ? $("#half-dtype").value : state.method;
-  $("#output-name").placeholder = `${base}-${tag}`;
+  if (state.selected) {
+    const base = state.selected.source.replace(/\\/g, "/").replace(/\/$/, "").split("/").pop().split("__").pop();
+    const tag = state.method === "fp16" ? $("#half-dtype").value : state.method;
+    $("#output-name").placeholder = `${base}-${tag}`;
+  }
+  // live "Saved to" preview: <Output Path or outputs>/<Output Name>/
+  const dir = $("#output-dir").value.trim().replace(/[\\/]+$/, "") || "outputs";
+  const name = $("#output-name").value.trim() || ($("#output-name").placeholder !== "auto" ? $("#output-name").placeholder : "<name>");
+  const sep = dir.includes("\\") ? "\\" : "/";
+  $("#out-preview").textContent = `${dir}${sep}${name}${sep}`;
 }
 
 function setSelected(sel, html = "") {
@@ -349,6 +362,7 @@ async function startJob() {
     device: $("#device").value,
     half_dtype: $("#half-dtype").value,
     output_name: $("#output-name").value.trim(),
+    output_dir: $("#output-dir").value.trim(),
     test_prompt: $("#verify-on").checked ? $("#test-prompt").value.trim() : "",
   };
   try {
@@ -436,18 +450,19 @@ function renderResult(r) {
       <button class="btn btn-green" id="btn-try-chat">Test in Chat →</button>
       <a class="btn" href="#/models">All models</a>
     </div>`;
-  $("#btn-try-chat").onclick = () => openInChat(r.name, r.device_used);
+  $("#btn-try-chat").onclick = () => openInChat(r.path || r.name, r.device_used);
 }
 
 /* ------------------------------------------------------------ models page */
 function outputsTable(list, actions = false) {
   return `<div class="table-scroll"><table><thead><tr><th>Name</th><th>Source</th><th>Method</th><th>Size</th>
     <th>vs FP32</th><th>Test tok/s</th><th>Created</th>${actions ? "<th></th>" : ""}</tr></thead><tbody>
-    ${list.map((o) => `<tr><td><b>${esc(o.name)}</b></td><td class="muted">${esc(o.source)}</td><td>${esc(o.label)}</td>
+    ${list.map((o) => `<tr><td><b>${esc(o.name)}</b>${o.custom_location ? `<div class="muted small" title="${esc(o.path)}">${esc(o.path)}</div>` : ""}</td>
+      <td class="muted">${esc(o.source)}</td><td>${esc(o.label)}</td>
       <td>${fmtBytes(o.output_bytes)}</td><td>${o.reduction_vs_fp32 ?? "-"}x</td>
       <td>${o.test ? o.test.tokens_per_second : "-"}</td><td class="muted">${esc((o.created || "").replace("T", " "))}</td>
-      ${actions ? `<td style="white-space:nowrap"><button class="btn btn-sm btn-green" data-chat="${esc(o.name)}" data-dev="${esc(o.device_used)}">Chat</button>
-        <button class="btn btn-sm" data-del="${esc(o.name)}">Delete</button></td>` : ""}</tr>`).join("")}
+      ${actions ? `<td style="white-space:nowrap"><button class="btn btn-sm btn-green" data-chat="${esc(o.path)}" data-dev="${esc(o.device_used)}">Chat</button>
+        <button class="btn btn-sm" data-del="${esc(o.name)}" data-path="${esc(o.path)}">Delete</button></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
 }
 
@@ -459,8 +474,11 @@ async function renderModels() {
     : `<div class="muted">No quantized models yet. <a class="link" href="#/quantize">Start a job</a>.</div>`;
   $$("[data-chat]", el).forEach((b) => (b.onclick = () => openInChat(b.dataset.chat, b.dataset.dev)));
   $$("[data-del]", el).forEach((b) => (b.onclick = async () => {
-    if (!confirm(`Delete outputs/${b.dataset.del}? This removes the files from disk.`)) return;
-    try { await api(`/api/outputs/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" }); toast("Deleted"); renderModels(); }
+    if (!confirm(`Delete ${b.dataset.path}? This removes the files from disk.`)) return;
+    try {
+      await api(`/api/outputs/${encodeURIComponent(b.dataset.del)}?path=${encodeURIComponent(b.dataset.path)}`, { method: "DELETE" });
+      toast("Deleted"); renderModels();
+    }
     catch (e) { toast(e.message, true); }
   }));
 }

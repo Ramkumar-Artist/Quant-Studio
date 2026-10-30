@@ -75,10 +75,11 @@ def default_output_name(source_name, method, half_dtype="bf16"):
 
 
 def run_quantization(job, source_path, source_name, method, device="cpu",
-                     half_dtype="bf16", output_name=None, test_prompt=None):
+                     half_dtype="bf16", output_name=None, output_dir=None, test_prompt=None):
     """
-    Load the model at `source_path`, apply `method`, save it to outputs/<output_name>.
-    `job` provides .log(), .progress(), .stage() and .cancelled (see jobs.py).
+    Load the model at `source_path`, apply `method`, save it to
+    <output_dir or outputs/>/<output_name>.
+    `job` provides .log(), .progress(), .stage(), .issue() and .check_cancel() (see jobs.py).
     Returns a dict that is also written to quant_info.json.
     """
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -86,12 +87,13 @@ def run_quantization(job, source_path, source_name, method, device="cpu",
     if method not in METHODS:
         raise ValueError(f"Unknown method {method!r}")
     if resolve_device(device) != device:
-        job.log(f"{device.upper()} not available - falling back to CPU")
+        job.issue("warning", f"{device.upper()} is not available on this machine",
+                  resolved="Fell back to the CPU")
         device = "cpu"
 
     spec = METHODS[method]
     output_name = output_name or default_output_name(source_name, method, half_dtype)
-    out_dir = OUTPUTS_DIR / output_name
+    out_dir = Path(output_dir).expanduser().resolve() / output_name if output_dir else OUTPUTS_DIR / output_name
     t0 = time.time()
 
     # ---- 1. load -------------------------------------------------------
@@ -124,7 +126,9 @@ def run_quantization(job, source_path, source_name, method, device="cpu",
     tq = time.time()
     if method in ("int8", "int4"):
         from optimum.quanto import QuantizedModelForCausalLM, qint4, qint8
-        patch_quanto()
+        if patch_quanto() and method == "int4":
+            job.issue("warning", "No C++ compiler found for quanto's INT4 kernel",
+                      resolved="Used the built-in pure-PyTorch INT4 kernel instead")
         qtype = qint8 if method == "int8" else qint4
         # lm_head is kept un-quantised: it stays tied to the embeddings (smaller
         # file) and protects output quality
@@ -150,6 +154,7 @@ def run_quantization(job, source_path, source_name, method, device="cpu",
 
     meta = {
         "name": output_name,
+        "path": str(out_dir),
         "source": source_name,
         "source_path": str(source_path),
         "method": method,
@@ -173,9 +178,13 @@ def run_quantization(job, source_path, source_name, method, device="cpu",
     if test_prompt:
         job.stage("verify", "Running a test prompt on the quantised model")
         meta["test"] = _smoke_test(model, tokenizer, test_prompt, device, job)
+    else:
+        job.stage_key = "verify"
+        job.issue("skip", "Verify step skipped", resolved="No test prompt was set for this job")
 
     meta["total_seconds"] = round(time.time() - t0, 1)
     (out_dir / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    register_output(out_dir)
 
     del model
     free_memory()
@@ -202,13 +211,54 @@ def _smoke_test(model, tokenizer, prompt, device, job, max_new_tokens=60):
             "seconds": round(secs, 2), "tokens_per_second": round(tps, 1)}
 
 
+# Outputs saved outside outputs/ (custom Output folder) are remembered here so
+# the Models page and the chat model picker still list them
+OUTPUT_INDEX = OUTPUTS_DIR.parent / "data" / "output_index.json"
+
+
+def _read_index():
+    try:
+        return [p for p in json.loads(OUTPUT_INDEX.read_text(encoding="utf-8")) if isinstance(p, str)]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def register_output(out_dir):
+    out_dir = Path(out_dir).resolve()
+    if out_dir.parent == OUTPUTS_DIR.resolve():
+        return
+    paths = [p for p in _read_index() if Path(p) != out_dir] + [str(out_dir)]
+    OUTPUT_INDEX.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_INDEX.write_text(json.dumps(paths, indent=2), encoding="utf-8")
+
+
+def unregister_output(out_dir):
+    out_dir = Path(out_dir).resolve()
+    paths = [p for p in _read_index() if Path(p).resolve() != out_dir]
+    OUTPUT_INDEX.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_INDEX.write_text(json.dumps(paths, indent=2), encoding="utf-8")
+
+
+def is_known_output(path):
+    """True for folders inside outputs/ or registered custom output folders."""
+    p = Path(path).resolve()
+    return p.parent == OUTPUTS_DIR.resolve() or str(p) in {str(Path(x).resolve()) for x in _read_index()}
+
+
 def list_outputs():
+    folders = [d for d in OUTPUTS_DIR.iterdir() if d.is_dir()] + [Path(p) for p in _read_index()]
     items = []
-    for d in sorted(OUTPUTS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+    for d in folders:
         meta_path = d / META_FILE
-        if d.is_dir() and meta_path.exists():
-            try:
-                items.append(json.loads(meta_path.read_text(encoding="utf-8")))
-            except json.JSONDecodeError:
-                continue
+        if not meta_path.exists():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        meta["path"] = str(d.resolve())
+        meta["custom_location"] = d.resolve().parent != OUTPUTS_DIR.resolve()
+        meta["_mtime"] = meta_path.stat().st_mtime
+        items.append(meta)
+    items.sort(key=lambda m: m.pop("_mtime"), reverse=True)
     return items

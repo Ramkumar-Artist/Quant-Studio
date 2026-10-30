@@ -47,7 +47,7 @@ async function refreshChatModels(selectName) {
   const prev = selectName || sel.value || chatState.status.name;
   sel.innerHTML =
     `<optgroup label="Quantized models">${outputs.map((o) =>
-      `<option value="${esc(o.name)}">${esc(o.name)}  ·  ${esc(o.label)}  ·  ${fmtBytes(o.output_bytes)}</option>`).join("") ||
+      `<option value="${esc(o.path || o.name)}">${esc(o.name)}  ·  ${esc(o.label)}  ·  ${fmtBytes(o.output_bytes)}</option>`).join("") ||
       "<option disabled>none yet - create one in New Job</option>"}</optgroup>` +
     `<optgroup label="Original downloads (for comparison)">${models.map((m) =>
       `<option value="${esc(m.path)}">${esc(m.name)}  ·  original</option>`).join("")}</optgroup>`;

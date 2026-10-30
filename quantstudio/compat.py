@@ -13,6 +13,7 @@ import shutil
 import torch
 
 _patched = False
+_fallback = False
 
 
 def _has_compiler():
@@ -22,16 +23,17 @@ def _has_compiler():
 
 
 def patch_quanto():
-    global _patched
+    """Returns True when the pure-PyTorch INT4 fallback is in use."""
+    global _patched, _fallback
     if _patched:
-        return
+        return _fallback
     _patched = True
     if _has_compiler():
-        return
+        return False
     try:
         from optimum.quanto.library.extensions import cpp
     except ImportError:
-        return
+        return False
 
     class _PureTorchLib:
         @staticmethod
@@ -43,7 +45,9 @@ def patch_quanto():
             return torch.cat(parts).to(torch.uint8)
 
     cpp.ext._lib = _PureTorchLib()
+    _fallback = True
     print("[compat] No C++ compiler found - using pure-PyTorch INT4 unpack kernel", flush=True)
+    return True
 
 
 def resolve_device(device):

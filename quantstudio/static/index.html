@@ -129,6 +129,7 @@
           <div class="rail-grid" data-act-grid></div>
           <div class="rail-foot">
             <div class="rail-stage" data-act-stage>Waiting for a quantization job</div>
+            <div class="rail-issues" data-act-issues></div>
             <div class="rail-legend">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
           </div>
         </aside>
@@ -231,9 +232,14 @@
             <div class="panel-title">Save</div>
             <label>Output Name</label>
             <input id="output-name" placeholder="auto">
+            <label>Output Path <span class="tip" title="Folder the quantized model is saved into. Leave empty to use the app's outputs folder. Models saved elsewhere still appear in Models and Chat.">?</span></label>
+            <div class="row">
+              <input id="output-dir" placeholder="outputs (default)">
+              <button class="btn hidden" id="btn-browse-out" title="Choose a folder">Browse&hellip;</button>
+            </div>
+            <div class="muted small out-preview">Saved to <code id="out-preview">outputs/&lt;name&gt;/</code></div>
             <label class="toggle"><input type="checkbox" id="verify-on" checked><span></span>Run test prompt after quantizing</label>
             <input id="test-prompt" value="What is model quantization? Answer in 2 sentences.">
-            <div class="muted small">Saved to <code>outputs/&lt;name&gt;/</code></div>
           </div>
         </div>
 
@@ -265,6 +271,7 @@
           <div class="rail-grid" data-act-grid></div>
           <div class="rail-foot">
             <div class="rail-stage" data-act-stage>Waiting for a quantization job</div>
+            <div class="rail-issues" data-act-issues></div>
             <div class="rail-legend">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
           </div>
         </aside>
