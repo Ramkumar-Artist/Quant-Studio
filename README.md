@@ -92,7 +92,10 @@ The menu bar at the top works the same in the desktop window and in the browser.
 |------|-------|
 | **File** | New Job (Ctrl+N), **Save Config…** (Ctrl+S), **Load Config…** (Ctrl+O), Export Chat… (Ctrl+E), Open Outputs/Models Folder, Open in Browser, Check for Updates…, Restart, Exit (Ctrl+Q) |
 | **Edit** | Preferences… (Ctrl+,), Network (IP / Port)…, Reset Job Form, Clear Chat, Reset Saved Defaults, Copy App Address |
-| **Help** | About (F1): author, GitHub and version. Also Keyboard Shortcuts, GitHub Repository, Documentation, Report an Issue, Author on GitHub |
+| **Help** | About (F1): author, GitHub profile and version. Also Keyboard Shortcuts, Documentation (this README, read from the local install), Author on GitHub, Check for Updates |
+
+The update repository is never shown or opened in the app. Only the backend uses it, to check for and download updates.
+Any git output passed to the UI has the repository address removed.
 
 **Config files (moving settings to another system)**
 

@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -236,14 +237,25 @@ def save_file(body: SaveFileIn):
 # ---------------------------------------------------------------- app control, help, update
 @app.get("/api/about")
 def about():
-    rev = updater.current_revision()
-    return {**updater.ABOUT, "version": __version__, "revision": rev,
-            "github_url": f"https://github.com/{updater.ABOUT['repo']}",
-            "profile_url": f"https://github.com/{updater.ABOUT['github_user']}",
+    # The update repository stays server-side: only non-repo details go to the UI
+    a = updater.ABOUT
+    return {"app_name": a["app_name"], "tagline": a["tagline"], "author": a["author"],
+            "github_user": a["github_user"], "license": a["license"],
+            "profile_url": f"https://github.com/{a['github_user']}",
+            "version": __version__, "revision": updater.current_revision(),
             "python": platform.python_version(), "torch": torch.__version__}
 
 
-ALLOWED_LINK_HOSTS = {"github.com", "huggingface.co", "pytorch.org", "www.python.org", "developer.microsoft.com"}
+@app.get("/api/docs")
+def docs():
+    """README from the local install (Help > Documentation) - no online access needed."""
+    md = (ROOT / "README.md").read_text(encoding="utf-8")
+    md = re.sub(r"^# .*$", "# Quant Studio", md, count=1, flags=re.M)  # title carries the repo name
+    return {"markdown": md}
+
+
+# GitHub is limited to the author's profile page; the update repository is never opened
+ALLOWED_LINK_HOSTS = {"huggingface.co", "pytorch.org", "www.python.org", "developer.microsoft.com"}
 
 
 class UrlIn(BaseModel):
@@ -253,7 +265,8 @@ class UrlIn(BaseModel):
 @app.post("/api/open-url")
 def open_url(body: UrlIn):
     u = urlparse(body.url)
-    if u.scheme != "https" or u.hostname not in ALLOWED_LINK_HOSTS:
+    profile = f"https://github.com/{updater.ABOUT['github_user']}"
+    if body.url.rstrip("/") != profile and (u.scheme != "https" or u.hostname not in ALLOWED_LINK_HOSTS):
         raise HTTPException(400, "Only https links to known sites can be opened")
     webbrowser.open(body.url)
     return {"ok": True}
@@ -281,7 +294,7 @@ def update_check():
     try:
         return updater.check(load_settings().get("github_token") or None)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"Could not check GitHub: {e}")
+        raise HTTPException(502, f"Could not check for updates: {updater.redact(e)}")
 
 
 @app.post("/api/update/apply")
@@ -291,7 +304,7 @@ def update_apply():
     try:
         return updater.apply(load_settings().get("github_token") or None)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(500, str(e))
+        raise HTTPException(500, updater.redact(e))
 
 
 @app.post("/api/app/restart")

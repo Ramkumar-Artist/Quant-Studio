@@ -17,7 +17,7 @@ function modal(title, bodyHtml, buttons = [{ label: "Close" }]) {
   });
   $("#modal-back").classList.remove("hidden");
 }
-function closeModal() { $("#modal-back").classList.add("hidden"); }
+function closeModal() { $("#modal-back").classList.add("hidden"); $(".modal").classList.remove("wide"); }
 
 /* ------------------------------------------------------------ helpers */
 const isDesktop = () => state.system && state.system.mode === "desktop";
@@ -181,12 +181,19 @@ async function showAbout() {
     <div class="kv">
       <div class="k">Author</div><div class="v">${esc(a.author)}</div>
       <div class="k">GitHub</div><div class="v"><button class="linkbtn" data-url="${esc(a.profile_url)}">github.com/${esc(a.github_user)}</button></div>
-      <div class="k">Repository</div><div class="v"><button class="linkbtn" data-url="${esc(a.github_url)}">${esc(a.repo)}</button></div>
       <div class="k">License</div><div class="v">${esc(a.license)}</div>
       <div class="k">Runtime</div><div class="v">Python ${esc(a.python)} &middot; PyTorch ${esc(a.torch)}</div>
     </div>`,
   [{ label: "Check for Updates", onClick: () => { setTimeout(showUpdate, 50); } }, { label: "Close", primary: true }]);
   $$("#modal-body [data-url]").forEach((b) => (b.onclick = () => openUrl(b.dataset.url)));
+}
+
+async function showDocs() {
+  const { markdown } = await api("/api/docs");
+  // links and images point into the repository - keep only their text
+  const text = markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  modal("Documentation", `<div class="bubble">${renderMarkdown(text)}</div>`);
+  $(".modal").classList.add("wide");
 }
 
 function showShortcuts() {
@@ -214,7 +221,6 @@ async function showUpdate() {
   catch (e) { return modal("Update", `<p>${esc(e.message)}</p>`); }
   const cur = u.current ? u.current.slice(0, 7) : "unknown";
   const info = `<div class="kv">
-      <div class="k">Repository</div><div class="v">${esc(u.repo)} (${esc(u.branch)})</div>
       <div class="k">Installed</div><div class="v mono">${esc(cur)}</div>
       <div class="k">Latest</div><div class="v mono">${esc(u.latest.slice(0, 7))} &middot; ${esc(u.latest_date.slice(0, 10))}</div>
       <div class="k">Update via</div><div class="v">${u.method === "git" ? "git pull" : "download from GitHub"}</div></div>`;
@@ -298,9 +304,7 @@ const COMMANDS = {
   },
   "about": showAbout,
   "shortcuts": showShortcuts,
-  "github": () => openUrl(state.about.github_url),
-  "docs": () => openUrl(state.about.github_url + "#readme"),
-  "issue": () => openUrl(state.about.github_url + "/issues/new"),
+  "docs": showDocs,
   "profile": () => openUrl(state.about.profile_url),
 };
 

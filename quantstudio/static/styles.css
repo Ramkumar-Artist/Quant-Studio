@@ -271,3 +271,4 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .linkbtn { background: none; border: 0; color: var(--blue); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
 .commit-list { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; max-height: 180px; overflow-y: auto; }
 .mono { font-family: var(--mono); font-size: 12px; }
+.modal.wide { width: min(900px, 100%); }

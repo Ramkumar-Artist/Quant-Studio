@@ -11,6 +11,7 @@ next start (it compares a hash), so a restart completes the update.
 
 import io
 import json
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -24,6 +25,13 @@ ABOUT = json.loads((ROOT / "quantstudio" / "about.json").read_text(encoding="utf
 VERSION_FILE = ROOT / "data" / "version.json"
 PROTECTED = {".venv", "venv", "data", "models", "outputs", "wheelhouse", ".git", "__pycache__"}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def redact(text):
+    """Strip the repository address from anything that is shown in the UI."""
+    repo = ABOUT["repo"]
+    text = re.sub(r"(https?://|git@)\S*" + re.escape(repo) + r"(\.git)?", "<update server>", str(text))
+    return text.replace(repo, "<update server>")
 
 
 def _git(*args, timeout=60):
@@ -52,7 +60,7 @@ def _get(url, token=None, timeout=10):
     except urllib.error.HTTPError as e:
         if e.code in (401, 403, 404):
             raise RuntimeError(
-                f"GitHub returned {e.code} for {ABOUT['repo']}. If the repository is private, add a "
+                f"The update server returned {e.code}. If the repository is private, add a "
                 "GitHub token (Settings > Accounts) or install the app with 'git clone'.") from e
         raise
 
@@ -78,13 +86,13 @@ def _check_git(repo, branch):
     """git checkout: fetch with the user's own git credentials (works for private repos)."""
     code, out = _git("fetch", "origin", branch, timeout=90)
     if code != 0:
-        raise RuntimeError("git fetch failed: " + out)
+        raise RuntimeError("git fetch failed: " + redact(out))
     head = _git("rev-parse", "HEAD")[1]
     remote = _git("rev-parse", f"origin/{branch}")[1]
     msg = _git("log", "-1", "--format=%s", f"origin/{branch}")[1]
     date = _git("log", "-1", "--format=%cI", f"origin/{branch}")[1]
     commits = [c for c in _git("log", "--format=%s", f"HEAD..origin/{branch}")[1].splitlines() if c]
-    return {"repo": repo, "branch": branch, "method": "git", "current": head,
+    return {"method": "git", "current": head,
             "current_date": _git("log", "-1", "--format=%cI")[1], "latest": remote, "latest_date": date,
             "latest_message": msg, "update_available": bool(commits), "commits": commits[:15]}
 
@@ -98,7 +106,7 @@ def check(token=None):
     latest = _get_json(f"https://api.github.com/repos/{repo}/commits/{branch}", token)
     remote_sha = latest["sha"]
     info = {
-        "repo": repo, "branch": branch, "method": cur["method"],
+        "method": cur["method"],
         "current": cur["sha"], "current_date": cur["date"],
         "latest": remote_sha,
         "latest_date": latest["commit"]["committer"]["date"],
@@ -125,8 +133,8 @@ def apply(token=None):
     if is_git_checkout():
         code, out = _git("pull", "--ff-only", "origin", branch, timeout=180)
         if code != 0:
-            raise RuntimeError("git pull failed - you may have local code changes.\n" + out)
-        method, detail = "git", out
+            raise RuntimeError("git pull failed - you may have local code changes.\n" + redact(out))
+        method, detail = "git", redact(out)
     else:
         sha = _get_json(f"https://api.github.com/repos/{repo}/commits/{branch}", token)["sha"]
         # zipball works for public repos, and for private ones with a token
