@@ -8,6 +8,56 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+<!-- ============================== MENU BAR -->
+<div class="menubar" id="menubar">
+  <div class="menu" data-menu="file">
+    <button class="menu-top">File</button>
+    <div class="menu-list">
+      <button data-cmd="new-job"><span>New Job</span><kbd>Ctrl+N</kbd></button>
+      <hr>
+      <button data-cmd="save-config"><span>Save Config&hellip;</span><kbd>Ctrl+S</kbd></button>
+      <button data-cmd="load-config"><span>Load Config&hellip;</span><kbd>Ctrl+O</kbd></button>
+      <button data-cmd="export-chat"><span>Export Chat&hellip;</span><kbd>Ctrl+E</kbd></button>
+      <hr>
+      <button data-cmd="open-outputs"><span>Open Outputs Folder</span></button>
+      <button data-cmd="open-models"><span>Open Models Folder</span></button>
+      <button data-cmd="open-browser"><span>Open in Browser</span></button>
+      <hr>
+      <button data-cmd="update"><span>Check for Updates&hellip;</span></button>
+      <button data-cmd="restart"><span>Restart</span></button>
+      <button data-cmd="exit"><span>Exit</span><kbd>Ctrl+Q</kbd></button>
+    </div>
+  </div>
+  <div class="menu" data-menu="edit">
+    <button class="menu-top">Edit</button>
+    <div class="menu-list">
+      <button data-cmd="preferences"><span>Preferences&hellip;</span><kbd>Ctrl+,</kbd></button>
+      <button data-cmd="network"><span>Network (IP / Port)&hellip;</span></button>
+      <hr>
+      <button data-cmd="reset-job"><span>Reset Job Form</span></button>
+      <button data-cmd="clear-chat"><span>Clear Chat</span></button>
+      <button data-cmd="reset-prefs"><span>Reset Saved Defaults</span></button>
+      <hr>
+      <button data-cmd="copy-url"><span>Copy App Address</span></button>
+    </div>
+  </div>
+  <div class="menu" data-menu="help">
+    <button class="menu-top">Help</button>
+    <div class="menu-list">
+      <button data-cmd="about"><span>About Quant Studio</span><kbd>F1</kbd></button>
+      <button data-cmd="shortcuts"><span>Keyboard Shortcuts</span></button>
+      <hr>
+      <button data-cmd="github"><span>GitHub Repository</span></button>
+      <button data-cmd="docs"><span>Documentation (README)</span></button>
+      <button data-cmd="issue"><span>Report an Issue</span></button>
+      <button data-cmd="profile"><span>Author on GitHub</span></button>
+      <hr>
+      <button data-cmd="update"><span>Check for Updates&hellip;</span></button>
+    </div>
+  </div>
+  <div class="menubar-title" id="menubar-title">Quant Studio</div>
+</div>
+<input type="file" id="config-file" accept=".json,.qsconfig,application/json" hidden>
 <div class="shell">
   <!-- ============================== SIDEBAR -->
   <aside class="sidebar">
@@ -34,6 +84,10 @@
         <span class="dot" id="net-dot"></span><span id="net-label" class="small">-</span>
         <span class="muted small" id="side-device">-</span>
       </div>
+      <button class="side-btn" id="btn-update" title="Check GitHub for a newer version">
+        <svg viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6a6 6 0 0 1 6 6 6 6 0 0 1-.7 2.8l1.5 1.5A8 8 0 0 0 20 12a8 8 0 0 0-8-8zm0 14a6 6 0 0 1-6-6c0-1 .3-2 .7-2.8L5.2 7.7A8 8 0 0 0 4 12a8 8 0 0 0 8 8v3l4-4-4-4z"/></svg>
+        <span>Update</span><i class="upd-dot hidden" id="upd-dot"></i>
+      </button>
       <button class="side-btn" id="btn-browser" title="Open this app in your web browser">
         <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.6 15.6 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4a14 14 0 0 1 1.9 4h-3.8A14 14 0 0 1 12 4zM4.3 14a8 8 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4zm.8 2h3a15.6 15.6 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.6 15.6 0 0 0 8.1 8zM12 20a14 14 0 0 1-1.9-4h3.8A14 14 0 0 1 12 20zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6a15.6 15.6 0 0 0 1.4-3.6h3a8 8 0 0 1-4.4 3.6zM16.3 14a16.5 16.5 0 0 0 0-4h3.4a8 8 0 0 1 0 4z"/></svg>
         <span>Browser window</span>
@@ -256,13 +310,19 @@
       <header class="topbar"><h1>Settings</h1></header>
       <div class="content">
         <div class="panel">
-          <div class="panel-title">Hugging Face</div>
-          <label>Access token <span class="muted small">(only needed for gated models like Llama / Gemma)</span></label>
+          <div class="panel-title">Accounts</div>
+          <label>Hugging Face token <span class="muted small">(only needed for gated models like Llama / Gemma)</span></label>
           <div class="row">
             <input id="hf-token" type="password" placeholder="hf_...">
             <button class="btn btn-green" id="btn-save-token">Save</button>
           </div>
           <div class="muted small" id="token-state"></div>
+          <label class="mt">GitHub token <span class="muted small">(only needed for Update when the repository is private and the app was not installed with git clone)</span></label>
+          <div class="row">
+            <input id="gh-token" type="password" placeholder="github_pat_... (read-only Contents permission is enough)">
+            <button class="btn btn-green" id="btn-save-gh">Save</button>
+          </div>
+          <div class="muted small" id="gh-state"></div>
         </div>
         <div class="panel">
           <div class="panel-title">Network <span class="muted small" id="net-running"></span></div>
@@ -293,6 +353,15 @@
   </main>
 </div>
 <div id="toast" class="toast"></div>
+<!-- ============================== MODAL -->
+<div class="modal-back hidden" id="modal-back">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><span id="modal-title"></span><button class="modal-x" id="modal-x">&times;</button></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
 <script src="/static/app.js"></script>
+<script src="/static/menu.js"></script>
 </body>
 </html>

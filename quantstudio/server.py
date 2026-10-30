@@ -4,6 +4,11 @@ import json
 import os
 import platform
 import shutil
+import subprocess
+import sys
+import webbrowser
+from datetime import datetime
+from urllib.parse import urlparse
 
 import psutil
 import torch
@@ -12,7 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, desktop, hf_catalog, netconfig, sysspec
+from . import __version__, desktop, hf_catalog, netconfig, sysspec, updater
 from .chat import engine
 from .config import MODELS_DIR, OUTPUTS_DIR, ROOT, STATIC_DIR
 from .jobs import STAGES, manager
@@ -31,20 +36,29 @@ save_settings = netconfig.save_settings
 
 
 class SettingsIn(BaseModel):
-    hf_token: str = ""
+    hf_token: str | None = None
+    github_token: str | None = None
+
+
+def _hint(tok):
+    return (tok[:4] + "..." + tok[-4:]) if len(tok) > 8 else ""
 
 
 @app.get("/api/settings")
 def get_settings():
     s = load_settings()
-    tok = s.get("hf_token") or ""
-    return {"hf_token_set": bool(tok), "hf_token_hint": (tok[:4] + "..." + tok[-4:]) if len(tok) > 8 else ""}
+    hf, gh = s.get("hf_token") or "", s.get("github_token") or ""
+    return {"hf_token_set": bool(hf), "hf_token_hint": _hint(hf),
+            "github_token_set": bool(gh), "github_token_hint": _hint(gh)}
 
 
 @app.post("/api/settings")
 def set_settings(body: SettingsIn):
     s = load_settings()
-    s["hf_token"] = body.hf_token.strip()
+    if body.hf_token is not None:
+        s["hf_token"] = body.hf_token.strip()
+    if body.github_token is not None:
+        s["github_token"] = body.github_token.strip()
     save_settings(s)
     return get_settings()
 
@@ -90,6 +104,208 @@ def set_network(body: NetworkIn):
         except Exception as e:  # noqa: BLE001
             raise HTTPException(500, f"Saved, but could not start on {host}:{port}: {e}")
     return result
+
+
+# ---------------------------------------------------------------- UI preferences
+UI_DEFAULTS = {
+    "job": {"source_type": "list", "source": "", "method": "", "device": "", "half_dtype": "bf16",
+            "verify": True, "test_prompt": "What is model quantization? Answer in 2 sentences."},
+    "chat": {"system_prompt": "You are a helpful assistant.", "temperature": 0.7, "top_p": 0.9,
+             "max_new_tokens": 512, "repetition_penalty": 1.1},
+}
+
+
+def ui_prefs():
+    saved = load_settings().get("ui", {})
+    return {k: {**v, **saved.get(k, {})} for k, v in UI_DEFAULTS.items()}
+
+
+class UiIn(BaseModel):
+    job: dict = {}
+    chat: dict = {}
+
+
+@app.get("/api/settings/ui")
+def get_ui():
+    return ui_prefs()
+
+
+@app.post("/api/settings/ui")
+def set_ui(body: UiIn):
+    s = load_settings()
+    cur = s.get("ui", {})
+    for key in ("job", "chat"):
+        allowed = UI_DEFAULTS[key].keys()
+        cur[key] = {**cur.get(key, {}), **{k: v for k, v in getattr(body, key).items() if k in allowed}}
+    s["ui"] = cur
+    save_settings(s)
+    return ui_prefs()
+
+
+# ---------------------------------------------------------------- config file (File > Save / Load)
+CONFIG_KIND = "quantstudio-config"
+
+
+@app.get("/api/config/export")
+def export_config(include_token: bool = False):
+    s = load_settings()
+    cfg = {
+        "kind": CONFIG_KIND,
+        "version": 1,
+        "app_version": __version__,
+        "exported": datetime.now().isoformat(timespec="seconds"),
+        "exported_from": f"{platform.system()} {platform.release()}",
+        "network": {"host": s.get("host") or netconfig.DEFAULT_HOST, "port": s.get("port") or netconfig.DEFAULT_PORT},
+        "job_defaults": ui_prefs()["job"],
+        "chat_defaults": ui_prefs()["chat"],
+    }
+    if include_token and s.get("hf_token"):
+        cfg["huggingface"] = {"token": s["hf_token"]}
+    if include_token and s.get("github_token"):
+        cfg["github"] = {"token": s["github_token"]}
+    return cfg
+
+
+class ImportIn(BaseModel):
+    config: dict
+    apply_network: bool = False
+
+
+@app.post("/api/config/import")
+def import_config(body: ImportIn):
+    cfg = body.config
+    if cfg.get("kind") != CONFIG_KIND:
+        raise HTTPException(400, "This is not a Quant Studio config file")
+    s = load_settings()
+    applied = []
+    net = cfg.get("network") or {}
+    if net:
+        try:
+            host, port = netconfig.validate(net.get("host"), net.get("port"))
+        except ValueError as e:
+            raise HTTPException(400, f"Network section: {e}")
+        s["host"], s["port"] = host, port
+        applied.append(f"network {host}:{port}")
+    ui = s.get("ui", {})
+    for key, section in (("job", "job_defaults"), ("chat", "chat_defaults")):
+        if isinstance(cfg.get(section), dict):
+            allowed = UI_DEFAULTS[key].keys()
+            ui[key] = {**ui.get(key, {}), **{k: v for k, v in cfg[section].items() if k in allowed}}
+            applied.append(section.replace("_", " "))
+    s["ui"] = ui
+    token = (cfg.get("huggingface") or {}).get("token")
+    if token:
+        s["hf_token"] = token
+        applied.append("Hugging Face token")
+    gh = (cfg.get("github") or {}).get("token")
+    if gh:
+        s["github_token"] = gh
+        applied.append("GitHub token")
+    save_settings(s)
+
+    result = {"ok": True, "applied": applied, "network_moved": False}
+    if net and body.apply_network and (s["host"], s["port"]) != (desktop.host, desktop.port) \
+            and desktop.start_server is not None:
+        if not netconfig.port_free(s["host"], s["port"]):
+            result["network_error"] = f"Port {s['port']} is busy - the setting is saved for the next launch."
+        else:
+            result["url"] = desktop.rebind(s["host"], s["port"])
+            result["network_moved"] = True
+    return result
+
+
+class SaveFileIn(BaseModel):
+    filename: str
+    content: str
+    file_types: list = []
+
+
+@app.post("/api/save-file")
+def save_file(body: SaveFileIn):
+    """Native Save-as dialog (desktop window). The browser build downloads instead."""
+    if desktop.window is None:
+        raise HTTPException(400, "Native save dialog is only available in the desktop app")
+    path = desktop.save_dialog(body.filename, body.file_types)
+    if not path:
+        return {"saved": False}
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(body.content)
+    return {"saved": True, "path": path}
+
+
+# ---------------------------------------------------------------- app control, help, update
+@app.get("/api/about")
+def about():
+    rev = updater.current_revision()
+    return {**updater.ABOUT, "version": __version__, "revision": rev,
+            "github_url": f"https://github.com/{updater.ABOUT['repo']}",
+            "profile_url": f"https://github.com/{updater.ABOUT['github_user']}",
+            "python": platform.python_version(), "torch": torch.__version__}
+
+
+ALLOWED_LINK_HOSTS = {"github.com", "huggingface.co", "pytorch.org", "www.python.org", "developer.microsoft.com"}
+
+
+class UrlIn(BaseModel):
+    url: str
+
+
+@app.post("/api/open-url")
+def open_url(body: UrlIn):
+    u = urlparse(body.url)
+    if u.scheme != "https" or u.hostname not in ALLOWED_LINK_HOSTS:
+        raise HTTPException(400, "Only https links to known sites can be opened")
+    webbrowser.open(body.url)
+    return {"ok": True}
+
+
+class FolderIn(BaseModel):
+    which: str
+
+
+@app.post("/api/open-folder")
+def open_folder(body: FolderIn):
+    folder = {"outputs": OUTPUTS_DIR, "models": MODELS_DIR, "data": ROOT / "data", "app": ROOT}.get(body.which)
+    if folder is None:
+        raise HTTPException(400, "Unknown folder")
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(folder)  # noqa: S606 - opens Explorer on a fixed app folder
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
+    return {"ok": True, "path": str(folder)}
+
+
+@app.get("/api/update/check")
+def update_check():
+    try:
+        return updater.check(load_settings().get("github_token") or None)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Could not check GitHub: {e}")
+
+
+@app.post("/api/update/apply")
+def update_apply():
+    if manager.active():
+        raise HTTPException(409, "A quantization job is running - update after it finishes")
+    try:
+        return updater.apply(load_settings().get("github_token") or None)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, str(e))
+
+
+@app.post("/api/app/restart")
+def app_restart():
+    if manager.active():
+        raise HTTPException(409, "A quantization job is running - restart after it finishes")
+    desktop.restart()
+    return {"ok": True}
+
+
+@app.post("/api/app/quit")
+def app_quit():
+    desktop.quit_app()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- pages

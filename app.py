@@ -50,6 +50,15 @@ def main():
     import netconfig
     import sysspec
 
+    # Restarted from the app (after an update): wait for the old copy to release the port
+    wait_pid = os.environ.pop("QS_WAIT_PID", None)
+    if wait_pid:
+        import psutil
+        for _ in range(100):
+            if not psutil.pid_exists(int(wait_pid)):
+                break
+            time.sleep(0.2)
+
     # ---- where to listen
     try:
         host, port, strict, source = netconfig.resolve(args.host, args.port)

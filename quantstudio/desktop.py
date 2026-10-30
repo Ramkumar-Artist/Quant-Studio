@@ -41,6 +41,50 @@ def pick_folder():
     return result[0] if isinstance(result, (list, tuple)) else result
 
 
+def save_dialog(filename, file_types=()):
+    """Native 'Save as' dialog (desktop mode only). Returns the chosen path or None."""
+    if window is None:
+        return None
+    import webview
+    save = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
+    result = window.create_file_dialog(save, save_filename=filename, file_types=tuple(file_types))
+    if not result:
+        return None
+    return result[0] if isinstance(result, (list, tuple)) else result
+
+
+def quit_app():
+    """Close the window / stop the server shortly after the HTTP reply is sent."""
+    def stop():
+        time.sleep(0.6)
+        if window is not None:
+            window.destroy()
+        if server is not None:
+            server.should_exit = True
+        quit_event.set()
+    threading.Thread(target=stop, daemon=True).start()
+
+
+def restart():
+    """Start a fresh copy via launcher.py (installs new deps after an update), then quit."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    env = dict(os.environ, QS_WAIT_PID=str(os.getpid()))
+    kwargs = {"cwd": str(root), "env": env}
+    if os.name == "nt":
+        has_console = sys.stdout is not None and getattr(sys.stdout, "isatty", lambda: False)()
+        kwargs["creationflags"] = (subprocess.CREATE_NEW_CONSOLE if has_console else subprocess.CREATE_NO_WINDOW) \
+            | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen([sys.executable, str(root / "launcher.py"), *sys.argv[1:]], **kwargs)
+    quit_app()
+
+
 def rebind(new_host, new_port):
     """
     Start listening on new_host:new_port, point the window there and stop the

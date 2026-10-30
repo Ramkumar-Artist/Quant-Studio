@@ -660,6 +660,7 @@ async function renderSettings() {
   renderNetwork();
   const s = await api("/api/settings");
   $("#token-state").textContent = s.hf_token_set ? `Token saved (${s.hf_token_hint})` : "No token saved";
+  $("#gh-state").textContent = s.github_token_set ? `Token saved (${s.github_token_hint})` : "No token saved";
   const sys = await loadSystem();
   const rows = [
     ["App version", sys.version], ["OS", sys.os], ["Python", sys.python], ["PyTorch", sys.torch],
@@ -710,6 +711,12 @@ async function saveNetwork(applyNow) {
 }
 
 function initSettings() {
+  $("#btn-save-gh").onclick = async () => {
+    await api("/api/settings", { method: "POST", body: { github_token: $("#gh-token").value } });
+    $("#gh-token").value = "";
+    toast("GitHub token saved");
+    renderSettings();
+  };
   $("#btn-net-apply").onclick = () => saveNetwork(true);
   $("#btn-net-save").onclick = () => saveNetwork(false);
   $("#btn-save-token").onclick = async () => {
@@ -738,6 +745,7 @@ function initSettings() {
   initChat();
   initSettings();
   route();
+  await initMenus().catch((e) => console.error("menu init failed", e));
   $("#models-table") && $("#btn-refresh-models").addEventListener("click", renderModels);
 
   // resume a job that is still running (e.g. after a page refresh)

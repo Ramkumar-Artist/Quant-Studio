@@ -1,0 +1,9 @@
+{
+  "app_name": "Quant Studio",
+  "tagline": "Quantise Hugging Face language models and test them in a chat - on your own machine.",
+  "author": "Ramkumar",
+  "github_user": "Ramkumar-Artist",
+  "repo": "Ramkumar-Artist/AI-Model-Quantization",
+  "branch": "main",
+  "license": "MIT"
+}
