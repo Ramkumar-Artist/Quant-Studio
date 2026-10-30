@@ -1,6 +1,6 @@
 # AI-Model-Quantization — Quant Studio
 
-A standalone desktop web app for **quantising Hugging Face language models** and
+A standalone desktop application for **quantising Hugging Face language models** and
 **chatting with the result** to check it still works. You can:
 
 - pick a model,
@@ -8,9 +8,11 @@ A standalone desktop web app for **quantising Hugging Face language models** and
 - press **Start**,
 - then test the model in a ChatGPT-style chat window that shows the speed in tokens/sec.
 
-Runs on **CPU only** or on an **NVIDIA GPU**. Everything stays on your machine.
+The app runs in its own window on **Windows, Linux and macOS**. On the first launch it checks
+your hardware and installs the dependencies that match it. After that it works **fully offline**.
+It runs on **CPU only**, an **NVIDIA GPU** (CUDA), an **AMD GPU** (ROCm, Linux) or **Apple Silicon** (MPS).
 
-![New job](docs/new-job.png)
+![Desktop app](docs/desktop-app.png)
 
 ## Features
 
@@ -19,7 +21,10 @@ Runs on **CPU only** or on an **NVIDIA GPU**. Everything stays on your machine.
 | **Model source** (choose one of 3) | **HF List**: browse Hugging Face text-generation models sorted by *Most Downloaded*, *Trending* or *Newest*, with search and a size filter. **HF URL**: paste `https://huggingface.co/org/model` or `org/model`. **Local Path**: point at a model folder that is already downloaded. |
 | **Download** | Hub models are downloaded into `models/`, with only the weights and tokenizer files and a progress bar. A model that is already downloaded is reused. |
 | **Quantization** (4 methods) | FP32, FP16 / BF16, INT8 and INT4. See the table below. |
-| **Target** | CPU or CUDA GPU, detected automatically. |
+| **Target** | CPU, CUDA GPU or Apple MPS, detected automatically. The recommended method and device for your machine are pre-selected. |
+| **Desktop app** | Opens in its own native window, with Desktop and Start-menu shortcuts. A **Browser window** button (bottom left) opens the same app in your web browser. Local Path has a native **Browse…** folder picker. |
+| **System check** | Every launch detects the OS, CPU, RAM, disk, Python and GPU. The dashboard shows the installed PyTorch build and how large a model this machine can handle. |
+| **Offline** | After the one-time install, no downloads happen. With no internet the app switches to offline mode, and local and already-downloaded models keep working. |
 | **Live job view** | Stage pipeline (Resolve, Download, Load, Quantize, Save, Verify), progress bar and log console. |
 | **Result report** | Parameter count, FP32 size, size on disk before and after, reduction factor, time taken, and the answer and speed for a test prompt. |
 | **Chat Test** | Streaming chat with any quantized model, or with the original model for comparison. You can set the system prompt, temperature, top-p, maximum tokens and repetition penalty. Each reply shows tokens/sec and time to first token. A Stop button ends a reply early. |
@@ -35,33 +40,65 @@ Runs on **CPU only** or on an **NVIDIA GPU**. Everything stays on your machine.
 | **INT8** | 8 | 1.0 | 4x smaller | Standard laptops (4 to 8 GB RAM) | `optimum-quanto` `qint8` |
 | **INT4** | 4 | 0.5 | 8x smaller | Consumer laptop CPUs (no GPU) | `optimum-quanto` `qint4` |
 
-## Quick start
+## Install and launch
 
-### Windows
-```bat
-start.bat
-```
+You need **Python 3.10 – 3.13** (3.12 recommended) from https://www.python.org/downloads/.
 
-### Linux / macOS
+| OS | First launch | After that |
+|----|--------------|------------|
+| **Windows** | double-click `start.bat` | **Quant Studio** shortcut on the Desktop / Start menu (no console window) |
+| **macOS** | double-click `start.command` (or `./start.sh`) | **Quant Studio** in `~/Applications` |
+| **Linux** | `./start.sh` | **Quant Studio** in the applications menu (and on the Desktop) |
+
+### What happens on the first launch
+
+1. **System check.** `launcher.py` detects your hardware and prints a summary, for example:
+   ```
+   OS      : Windows 10 (AMD64)
+   CPU     : 13th Gen Intel(R) Core(TM) i9-13900K - 32 threads
+   RAM     : 34.0 GB total, 16.1 GB free
+   GPU     : NVIDIA GeForce RTX 4070 (12.0 GB)  [driver CUDA 13.0]
+   * GPU with 12.0 GB VRAM: INT8 for quality, INT4 for the largest models.
+   ```
+2. **Matching dependencies.** It creates `.venv` and installs the PyTorch build for your hardware:
+
+   | Hardware | PyTorch build |
+   |----------|---------------|
+   | NVIDIA GPU | The newest CUDA build your driver supports (cu130 → cu128 → cu126 → … → cu118). Each one is checked to make sure the GPU actually works. If none do, the CPU build is used. |
+   | AMD GPU (Linux) | ROCm build, with the CPU build as a fallback. |
+   | Apple Silicon | Standard wheels with Metal (MPS). |
+   | Anything else | CPU build. |
+
+   It then installs `requirements.txt`. That's roughly 3 GB, downloaded once.
+3. **Shortcuts.** It creates the app shortcut and opens the app window.
+
+**Every later launch** repeats the system check, then reads `.venv/quantstudio-install.json` and
+starts. It runs **no pip and makes no network calls**.
+
+### Launcher options
 ```bash
-./start.sh
+python launcher.py --browser               # open in the web browser instead of a window
+python launcher.py --reinstall             # wipe .venv and reinstall for this machine (e.g. new GPU)
+python launcher.py --shortcut              # recreate the desktop shortcut
+python launcher.py --build-offline-bundle  # save all wheels to wheelhouse/ (see below)
+python app.py --server --port 8000         # server only, use from another browser
 ```
 
-On the first run the launcher:
+## Offline use
 
-1. creates a `.venv` virtual environment,
-2. installs the CUDA build of PyTorch if an NVIDIA GPU is found, otherwise the CPU build,
-3. installs `requirements.txt`,
-4. opens **http://127.0.0.1:7860** in your browser.
+- **After installing**, the app never downloads dependencies again. If there's no internet at
+  launch it starts in **offline mode**:
+  - the sidebar shows *Offline mode*,
+  - the Hugging Face list and URL options are turned off,
+  - **Local Path**, already-downloaded models, quantization and chat all keep working.
 
-Later runs start straight away.
-
-### Manual
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu126   # or .../whl/cpu
-pip install -r requirements.txt
-python app.py                # options: --port 8000  --host 0.0.0.0  --no-browser
-```
+  Set `QS_OFFLINE=1` to force offline mode.
+- **Install on a computer with no internet.** On a connected machine with the same OS and Python
+  version:
+  1. Run `python launcher.py --build-offline-bundle`. This saves every wheel to `wheelhouse/<os>-<arch>-pyXY/`.
+  2. Copy the whole project folder to the offline machine.
+  3. Run the launcher there. It installs with `pip --no-index` from the bundle, with no internet needed.
+- Models downloaded once stay in `models/` and can be reused offline through **Local Path**.
 
 ## How to use
 
@@ -97,10 +134,15 @@ On CPU, quanto's INT4 rebuilds the full weights on every step. That makes it the
 ## Project structure
 
 ```
-app.py                     entry point (python app.py)
-start.bat / start.sh       one-click launchers (create .venv, install, run)
+start.bat                  Windows launcher (finds Python 3.10-3.13, runs launcher.py)
+start.sh / start.command   Linux / macOS launchers
+launcher.py                system check, hardware-matched install, offline bundle, shortcuts
+app.py                     starts the server + native window (or --browser / --server)
 requirements.txt
+assets/                    app icons (png / ico / icns)
 quantstudio/
+  sysspec.py               stdlib-only hardware detection + recommendations
+  desktop.py               window mode, Browser-window button, native folder picker
   config.py                folder layout (models/, outputs/)
   hf_catalog.py            HF list/search, URL parsing, download with progress, local validation
   quantizer.py             the 4 methods, sizes, test prompt, quant_info.json
@@ -115,16 +157,25 @@ outputs/<name>/            quantized models + quant_info.json (git-ignored)
 
 ## Dependencies
 
-`torch`, `transformers` (<5), `accelerate`, `safetensors`, `sentencepiece`, `protobuf`,
-`optimum-quanto`, `huggingface_hub[hf_xet]`, `fastapi`, `uvicorn`, `psutil`.
-Python 3.10 or newer.
+The launcher installs all of these automatically:
+
+`torch` (hardware-specific build), `transformers` (<5), `accelerate`, `safetensors`, `sentencepiece`,
+`protobuf`, `optimum-quanto`, `huggingface_hub[hf_xet]`, `fastapi`, `uvicorn`, `psutil` and `pywebview`.
+
+`pywebview` provides the native window. It uses Edge WebView2 on Windows (built into Windows 10 and 11)
+and WKWebView on macOS. On Linux it uses Qt WebEngine through the `pywebview[qt]` pip extra.
 
 ## Troubleshooting
 
 - **Gated model / 401 error**: accept the model's licence on huggingface.co, then save your token in **Settings**.
 - **Out of memory**: the model is loaded in 16-bit before quantising, so it needs about 2 GB of RAM per billion parameters. Use the size filter to find smaller models.
 - **Model not loading in chat**: only *causal LM* (text-generation) models are supported. Vision, encoder and pre-quantised GGUF/AWQ/GPTQ repos are not.
-- **Port in use**: `python app.py --port 8000`.
+- **Port in use**: the app picks the next free port automatically. You can also run `python app.py --port 8000`.
+- **No window appears on Linux**: Qt needs a few system libraries. Run `sudo apt install libxcb-cursor0 libegl1 libxkbcommon-x11-0`.
+  Without them the app falls back to opening your web browser.
+- **Windows: window doesn't open**: install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+- **Changed GPU or driver**: run `python launcher.py --reinstall` once while online.
+- **Logs**: `data/launcher.log` (setup) and `data/app.log` (when started from the shortcut).
 
 ## License
 
