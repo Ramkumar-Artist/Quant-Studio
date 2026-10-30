@@ -26,6 +26,7 @@ It runs on **CPU only**, an **NVIDIA GPU** (CUDA), an **AMD GPU** (ROCm, Linux) 
 | **System check** | Every launch detects the OS, CPU, RAM, disk, Python and GPU. The dashboard shows the installed PyTorch build and how large a model this machine can handle. |
 | **Offline** | After the one-time install, no downloads happen. With no internet the app switches to offline mode, and local and already-downloaded models keep working. |
 | **Live job view** | Stage pipeline (Resolve, Download, Load, Quantize, Save, Verify), progress bar and log console. |
+| **Activity grid** | A panel on the right of the Dashboard and New Job pages, styled like a contribution graph. Squares turn green in random order as the job progresses, twinkle while it works, and all turn green when it finishes. See [Activity indicator](#activity-indicator). |
 | **Result report** | Parameter count, FP32 size, size on disk before and after, reduction factor, time taken, and the answer and speed for a test prompt. |
 | **Chat Test** | A ChatGPT-style chat with any quantized model, or with the original model for comparison. **Layout:** a chat history column with New chat and search (chats are saved in `data/chats/`), a start screen with suggestion cards, and a centered thread. **Replies** stream in, with Copy and Regenerate buttons under each one and code blocks with a Copy button. **Composer:** a rounded box with a model picker, a **Settings** popover (system prompt, temperature, top-p, max tokens, repetition penalty) and a send/stop button. Each reply shows the model, tokens/sec and time to first token. |
 | **Models page** | Lists every quantized model, with buttons to open it in chat or delete it. |
@@ -87,6 +88,25 @@ start.bat --shortcut               # recreate the desktop shortcut
 start.bat --build-offline-bundle   # save Python + all wheels to wheelhouse/ (see below)
 start.bat --server --port 8000     # server only, use from another browser
 ```
+
+## Activity indicator
+
+The **Dashboard** and **New Job** pages have an **Activity** panel down the right-hand side: a grid of small squares,
+styled like a GitHub contribution graph. It shows the running quantization job, and both pages show the same job.
+
+| Job state | What the grid does |
+|-----------|--------------------|
+| **Idle** | All squares are dark. The panel reads *Idle* and *Waiting for a quantization job*. |
+| **Running** | Squares light up in a **random order**. The share of lit squares matches the job's progress, so 45% lights about 45% of the squares. Each lit square gets one of four greens (`#0e4429`, `#006d32`, `#26a641`, `#39d353`). While the job runs, the grid **keeps animating**: empty squares flash briefly and lit squares change shade, so you can see work is happening even during a long download or load. The panel also shows the output name, the percentage and the current step. |
+| **Finished** | The remaining squares fill in quickly in random order until **every square is green**. The panel reads *100%* and *All steps complete*. |
+| **Failed / cancelled** | The animation stops. Lit squares turn dark red if the job failed. |
+
+Each new job gets a new random fill pattern. The grid resizes to fit the window, and is hidden on narrow
+windows (under 1100 px) so it doesn't squeeze the form.
+
+| Running (Dashboard) | Finished (New Job) |
+|---|---|
+| ![Activity grid while running](docs/activity-dashboard.png) | ![Activity grid when finished](docs/activity-done.png) |
 
 ## Menus, config files and updates
 
@@ -224,7 +244,7 @@ quantstudio/
   chat.py                  model loading + token streaming with tok/s
   compat.py                pure-PyTorch INT4 kernel when no C++ compiler is installed
   server.py                FastAPI REST + SSE endpoints
-  static/                  index.html, styles.css, app.js (no build step)
+  static/                  index.html, styles.css, app.js, chat.js, menu.js, activity.js (no build step)
 models/                    downloaded originals      (git-ignored)
 outputs/<name>/            quantized models + quant_info.json (git-ignored)
 ```

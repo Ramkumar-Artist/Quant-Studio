@@ -376,6 +376,7 @@ async function pollJob() {
   let j;
   try { j = await api(`/api/jobs/${state.jobId}?since=${state.logCount}`); }
   catch (e) { setTimeout(pollJob, 2000); return; }
+  Activity.update(j);
 
   if (j.logs.length) {
     const log = $("#job-log");
@@ -552,6 +553,7 @@ function initSettings() {
     const r = await api("/api/open-browser", { method: "POST" });
     toast("Opened " + r.url + " in your browser");
   };
+  Activity.init();
   initQuantize();
   initChat();
   initSettings();
@@ -562,4 +564,5 @@ function initSettings() {
   // resume a job that is still running (e.g. after a page refresh)
   const active = await api("/api/jobs/active").catch(() => null);
   if (active) attachJob(active);
+  else Activity.idle();
 })();

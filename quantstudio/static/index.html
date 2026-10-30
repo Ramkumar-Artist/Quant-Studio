@@ -101,7 +101,8 @@
         <h1>Dashboard</h1>
         <div class="actions"><a class="btn btn-green" href="#/quantize">+ New Quantization Job</a></div>
       </header>
-      <div class="content">
+      <div class="page-body">
+        <div class="content">
         <div class="grid cards-4" id="sys-cards"></div>
         <div class="panel">
           <div class="panel-title">System check &amp; recommendations</div>
@@ -119,6 +120,19 @@
           <div id="dash-outputs"></div>
         </div>
       </div>
+        <aside class="rail" data-activity>
+          <div class="rail-head">
+            <span class="rail-title">Activity</span>
+            <span class="rail-pct" data-act-pct>Idle</span>
+          </div>
+          <div class="rail-job" data-act-job>No job running</div>
+          <div class="rail-grid" data-act-grid></div>
+          <div class="rail-foot">
+            <div class="rail-stage" data-act-stage>Waiting for a quantization job</div>
+            <div class="rail-legend">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
+          </div>
+        </aside>
+      </div>
     </section>
 
     <!-- ---------- NEW JOB -->
@@ -130,7 +144,8 @@
           <button class="btn btn-green" id="btn-start">Start Quantization</button>
         </div>
       </header>
-      <div class="content">
+      <div class="page-body">
+        <div class="content">
         <div class="grid job-grid">
           <!-- MODEL -->
           <div class="panel">
@@ -240,6 +255,19 @@
           <div id="job-result"></div>
           <pre class="console" id="job-log"></pre>
         </div>
+      </div>
+        <aside class="rail" data-activity>
+          <div class="rail-head">
+            <span class="rail-title">Activity</span>
+            <span class="rail-pct" data-act-pct>Idle</span>
+          </div>
+          <div class="rail-job" data-act-job>No job running</div>
+          <div class="rail-grid" data-act-grid></div>
+          <div class="rail-foot">
+            <div class="rail-stage" data-act-stage>Waiting for a quantization job</div>
+            <div class="rail-legend">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
+          </div>
+        </aside>
       </div>
     </section>
 
@@ -404,6 +432,7 @@
   </div>
 </div>
 <script src="/static/app.js"></script>
+<script src="/static/activity.js"></script>
 <script src="/static/chat.js"></script>
 <script src="/static/menu.js"></script>
 </body>
