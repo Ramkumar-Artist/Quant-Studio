@@ -3,7 +3,7 @@
   "tagline": "Quantise Hugging Face language models and test them in a chat - on your own machine.",
   "author": "Ramkumar",
   "github_user": "Ramkumar-Artist",
-  "repo": "Ramkumar-Artist/Quant-Studio",
+  "repo": "QuantStudioApp/Quant-Studio",
   "branch": "main",
   "license": "MIT"
 }
