@@ -313,8 +313,8 @@ Quant Studio runs on your own machine and has **no user accounts or login**. It 
 - **Local-only actions.** Saving or exporting tokens, network settings, config files, updates, restart/quit,
   and anything that opens or writes folders outside the app only work from the computer the app runs on.
   When the app listens on `0.0.0.0`, other machines can quantize, chat and browse models, and they can only
-  load models from `models/` and `outputs/`. Chat history (`data/chats/`) is shared with everyone who can
-  reach the app.
+  load models from `models/` and `outputs/`. Saved chat history (`data/chats/`) is local-only too: other
+  machines can chat, but their chats are not saved and they cannot read or delete yours.
 - **Host check.** Requests must address the app as `127.0.0.1`, `localhost`, one of this machine's IP
   addresses or its computer name. This blocks DNS-rebinding attacks from websites. To reach the app
   through another name (for example a reverse proxy), set `QS_ALLOWED_HOSTS=name1,name2`.
