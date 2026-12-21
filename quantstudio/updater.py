@@ -146,7 +146,9 @@ def apply(token=None):
                 rel = member.filename[len(prefix):]
                 if not rel or member.is_dir() or rel.split("/")[0] in PROTECTED:
                     continue
-                target = ROOT / rel
+                target = (ROOT / rel).resolve()
+                if ROOT.resolve() not in target.parents:   # zip slip: never write outside the app
+                    raise RuntimeError(f"Update refused: unsafe path in archive ({rel})")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(member) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
