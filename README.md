@@ -332,8 +332,8 @@ Things to know:
 - **Models**: `trust_remote_code` is never used, and PyTorch 2.6+ loads `.bin` weights without running
   pickled code. Prefer models that ship `.safetensors`.
 
-Found a security problem? Please open a GitHub issue without exploit details, or contact the author
-through their GitHub profile.
+Found a security problem? Please report it privately: open the repository's **Security** tab and click
+**Report a vulnerability**. Please don't post exploit details in a public issue.
 
 ## License
 
