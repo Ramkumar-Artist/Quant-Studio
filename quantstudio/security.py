@@ -28,7 +28,7 @@ LOCAL_ONLY_MSG = "This action is only available on the computer running Quant St
 LOCAL_ONLY_PREFIXES = (
     "/api/config/", "/api/update/", "/api/app/restart", "/api/app/quit",
     "/api/save-file", "/api/pick-folder", "/api/open-folder", "/api/open-url",
-    "/api/open-browser", "/api/output-dir/",
+    "/api/open-browser", "/api/output-dir/", "/api/chats",
 )
 # Reading is fine (no secrets are returned), changing is not
 LOCAL_ONLY_WRITES = {"/api/settings", "/api/settings/network"}
