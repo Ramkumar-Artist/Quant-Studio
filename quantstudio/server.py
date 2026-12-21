@@ -14,18 +14,19 @@ from urllib.parse import urlparse
 
 import psutil
 import torch
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, desktop, hf_catalog, netconfig, sysspec, updater
+from . import __version__, desktop, hf_catalog, netconfig, security, sysspec, updater
 from .chat import engine
 from .config import META_FILE, MODELS_DIR, OUTPUTS_DIR, ROOT, STATIC_DIR
 from .jobs import STAGES, manager
 from .quantizer import METHODS, default_output_name, is_known_output, list_outputs, unregister_output
 
 app = FastAPI(title="Quant Studio", version=__version__)
+app.add_middleware(security.RequestGuard)   # host check, cross-site check, local-only actions
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -47,22 +48,23 @@ def _hint(tok):
 
 
 @app.get("/api/settings")
-def get_settings():
+def get_settings(request: Request):
     s = load_settings()
     hf, gh = s.get("hf_token") or "", s.get("github_token") or ""
-    return {"hf_token_set": bool(hf), "hf_token_hint": _hint(hf),
-            "github_token_set": bool(gh), "github_token_hint": _hint(gh)}
+    local = security.is_local(request)   # other machines only learn whether a token is set
+    return {"hf_token_set": bool(hf), "hf_token_hint": _hint(hf) if local else "",
+            "github_token_set": bool(gh), "github_token_hint": _hint(gh) if local else ""}
 
 
 @app.post("/api/settings")
-def set_settings(body: SettingsIn):
+def set_settings(body: SettingsIn, request: Request):
     s = load_settings()
     if body.hf_token is not None:
         s["hf_token"] = body.hf_token.strip()
     if body.github_token is not None:
         s["github_token"] = body.github_token.strip()
     save_settings(s)
-    return get_settings()
+    return get_settings(request)
 
 
 class NetworkIn(BaseModel):
@@ -424,10 +426,19 @@ def hub_info(source: str):
         raise HTTPException(404, f"Model not found or not accessible: {e}")
 
 
+def check_local_source(path, request):
+    """Other machines may only use model folders inside models/, never any folder on this disk."""
+    if not security.is_local(request):
+        p = Path((path or "").strip().strip('"')).expanduser().resolve()
+        if MODELS_DIR.resolve() not in p.parents:   # checked before the folder is even looked at
+            raise HTTPException(403, security.LOCAL_ONLY_MSG)
+    return hf_catalog.validate_local(path)
+
+
 @app.get("/api/local/info")
-def local_info(path: str):
+def local_info(path: str, request: Request):
     try:
-        p = hf_catalog.validate_local(path)
+        p = check_local_source(path, request)
     except ValueError as e:
         raise HTTPException(400, str(e))
     cfg = json.loads((p / "config.json").read_text(encoding="utf-8"))
@@ -487,13 +498,20 @@ def output_dir_check(path: str):
 
 
 @app.post("/api/jobs")
-def create_job(body: JobIn):
+def create_job(body: JobIn, request: Request):
     if body.method not in METHODS:
         raise HTTPException(400, f"Unknown method {body.method}")
     if not body.source.strip():
         raise HTTPException(400, "Choose a model first")
     if manager.active():
         raise HTTPException(409, "A job is already running - wait for it or cancel it")
+    if body.output_dir.strip():
+        security.require_local(request)   # custom output folders: this computer only
+    if body.source_type == "local":
+        try:
+            check_local_source(body.source, request)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
     params = body.model_dump()
     params["source_type"] = "local" if body.source_type == "local" else "hub"
     if not params["output_name"]:
@@ -535,8 +553,10 @@ def outputs():
 
 
 @app.delete("/api/outputs/{name}")
-def delete_output(name: str, path: str = ""):
+def delete_output(name: str, request: Request, path: str = ""):
     """Delete outputs/<name>, or a custom-location output given by its full path."""
+    if path:
+        security.require_local(request)
     target = Path(path).resolve() if path else (OUTPUTS_DIR / name).resolve()
     if not target.is_dir() or not is_known_output(target) or not (target / META_FILE).exists():
         raise HTTPException(404, "Not found")
@@ -567,7 +587,14 @@ def chat_status():
 
 
 @app.post("/api/chat/load")
-def chat_load(body: LoadIn):
+def chat_load(body: LoadIn, request: Request):
+    if not security.is_local(request):
+        # other machines: quantized outputs and downloaded models only, not any folder on this disk
+        target = (OUTPUTS_DIR / body.name).resolve()
+        if not target.is_dir():
+            target = Path(body.name).resolve()
+        if not (is_known_output(target) or MODELS_DIR.resolve() in target.parents):
+            raise HTTPException(403, security.LOCAL_ONLY_MSG)
     try:
         return engine.load(body.name, body.device)
     except Exception as e:  # noqa: BLE001

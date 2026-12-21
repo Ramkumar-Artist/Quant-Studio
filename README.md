@@ -1,4 +1,4 @@
-# AI-Model-Quantization — Quant Studio
+# Quant Studio
 
 A standalone desktop application for **quantising Hugging Face language models** and
 **chatting with the result** to check it still works. You can:
@@ -194,6 +194,8 @@ it uses the next free port. To use a specific IP or port, open **Settings → Ne
   and a browser tab is redirected. **Save for next launch** only stores the setting.
 - The panel shows the URL other machines should use, for example `http://192.168.0.100:8123`.
   The app has **no login**, so only expose it on trusted networks, and allow the port in the firewall.
+  Other machines can quantize, chat and browse models, but tokens, settings, updates and folders on
+  this computer stay local-only (see [Security](#security)).
 
 The setting is saved in `data/settings.json`. For servers and services you can override it without the UI:
 
@@ -274,6 +276,7 @@ quantstudio/
   chat.py                  model loading + token streaming with tok/s
   compat.py                pure-PyTorch INT4 kernel when no C++ compiler is installed
   server.py                FastAPI REST + SSE endpoints
+  security.py              host check, cross-site check, local-only actions
   static/                  index.html, styles.css, app.js, chat.js, menu.js, activity.js (no build step)
 models/                    downloaded originals      (git-ignored)
 outputs/<name>/            quantized models + quant_info.json (git-ignored)
@@ -302,6 +305,35 @@ and WKWebView on macOS. On Linux it uses Qt WebEngine through the `pywebview[qt]
 - **Upgrading from an older version that used `.venv`**: that folder is no longer used. Delete it to free several GB.
 - **Broken Python runtime**: run `start.bat --reset-python` to download and set it up again.
 - **Logs**: `data/launcher.log` (setup) and `data/app.log` (when started from the shortcut).
+
+## Security
+
+Quant Studio runs on your own machine and has **no user accounts or login**. It protects itself like this:
+
+- **Local-only actions.** Saving or exporting tokens, network settings, config files, updates, restart/quit,
+  and anything that opens or writes folders outside the app only work from the computer the app runs on.
+  When the app listens on `0.0.0.0`, other machines can quantize, chat and browse models, and they can only
+  load models from `models/` and `outputs/`. Chat history (`data/chats/`) is shared with everyone who can
+  reach the app.
+- **Host check.** Requests must address the app as `127.0.0.1`, `localhost`, one of this machine's IP
+  addresses or its computer name. This blocks DNS-rebinding attacks from websites. To reach the app
+  through another name (for example a reverse proxy), set `QS_ALLOWED_HOSTS=name1,name2`.
+- **Cross-site check.** API calls sent by other websites' pages are refused.
+
+Things to know:
+
+- **Tokens are stored as plain text** in `data/settings.json`. Anyone who can read your user folder can
+  read them. Use a read-only Hugging Face token and a fine-grained, read-only GitHub token.
+- **File › Save config** with *Include Hugging Face and GitHub tokens* ticked writes the tokens into the file. Don't share that file.
+- **Behind a reverse proxy**, every request looks local, so the local-only protection no longer applies.
+  Add your own login at the proxy.
+- **Updates** download code from this GitHub repository and replace the app's code. Only use Update if you
+  trust the repository.
+- **Models**: `trust_remote_code` is never used, and PyTorch 2.6+ loads `.bin` weights without running
+  pickled code. Prefer models that ship `.safetensors`.
+
+Found a security problem? Please open a GitHub issue without exploit details, or contact the author
+through their GitHub profile.
 
 ## License
 

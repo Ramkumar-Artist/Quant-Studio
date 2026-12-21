@@ -110,8 +110,8 @@ function saveConfigDialog() {
       <li>Job defaults: model source, method, device, 16-bit type, test prompt</li>
       <li>Chat settings: system prompt, temperature, top-p, max tokens, repetition penalty</li>
     </ul>
-    <label class="toggle"><input type="checkbox" id="cfg-token"><span></span>Include Hugging Face token</label>
-    <div class="muted small">Only tick this if you keep the file private - the token gives access to your HF account.</div>`,
+    <label class="toggle"><input type="checkbox" id="cfg-token"><span></span>Include Hugging Face and GitHub tokens</label>
+    <div class="muted small">Only tick this if you keep the file private - the tokens give access to your Hugging Face and GitHub accounts.</div>`,
   [{ label: "Cancel" }, {
     label: "Save…", primary: true, onClick: async () => {
       const cfg = await api(`/api/config/export?include_token=${$("#cfg-token").checked}`);

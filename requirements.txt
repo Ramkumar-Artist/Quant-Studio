@@ -1,7 +1,8 @@
 # PyTorch is installed by launcher.py first, using the build that matches this
 # machine (CUDA / ROCm / Apple MPS / CPU). Manual install, e.g.:
 #   pip install torch --index-url https://download.pytorch.org/whl/cu126
-torch>=2.2
+# 2.6+ loads old .bin (pickle) weights safely (weights_only), so a model file cannot run code
+torch>=2.6
 
 # --- Model stack ---------------------------------------------------------
 transformers>=4.44,<5
